@@ -2,7 +2,7 @@
 
 Configure your flight controls in 3D and apply your bindings to Star Citizen. HOTAS Uplink reads your active game profile, shows each assignment on the physical control, and lets you save, apply and restore layouts.
 
-**[Download HOTAS Uplink 0.6.0 for Windows (.zip)](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.6.0/HOTAS-Uplink-0.6.0-win32-x64.zip)**
+**[Download HOTAS Uplink 0.6.1 for Windows (.zip)](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.6.1/HOTAS-Uplink-0.6.1-win32-x64.zip)**
 
 Extract the ZIP and open **HOTAS Uplink.exe**. GitHub’s green **Code → Download ZIP** gives you the source code if you want to inspect or build it yourself.
 
@@ -24,7 +24,9 @@ Starting with **0.5.4**, open **Settings → App updates → Check for updates**
 
 For mouse-only editing with software graphics, open **HOTAS Uplink - Compatibility.cmd** in the same folder. This mode skips the Windows joystick reader. You can select controls, search actions and save layouts. Close the app before switching launch modes. From source, use `npm start -- --compatibility-mode`.
 
-On first launch, choose your stick pair. Uplink checks the RSI Launcher’s recent LIVE launches to find your installation. **Automatic for these controllers** reads your active Star Citizen profile, including inherited joystick assignments. If it finds bindings it can label on the selected sticks, you see your own setup. Otherwise it chooses a starting layout for the pair.
+On first launch, the welcome guide shows how to view, edit, save and apply bindings. Choose your stick pair to open the desk view. If you upgrade from 0.6.0 or earlier, you’ll see the guide once with your previous pair marked **Last used**. Later launches resume your selected setup. Reopen the guide anytime from **Controllers → Welcome guide**.
+
+Uplink checks the RSI Launcher’s recent LIVE launches to find your installation. **Automatic for these controllers** reads your active Star Citizen profile, including inherited joystick assignments. If it finds bindings it can label on the selected sticks, you see your own setup. Otherwise it chooses a starting layout for the pair.
 
 | Selected sticks | Starting layout when your active profile has no mapped controls on those sticks |
 | --- | --- |

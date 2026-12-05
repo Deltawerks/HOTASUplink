@@ -109,8 +109,26 @@
     <button id="diagnostics">Profile details <i data-icon="arrow"></i></button>
   </footer>
   <dialog id="controller-welcome" aria-labelledby="welcome-title" aria-describedby="welcome-hint">
-    <div class="dialog-head"><h2 id="welcome-title">Choose your controllers</h2></div>
-    <div class="welcome-body"><p class="dialog-note" id="welcome-hint">You can switch setups from the top bar at any time.</p><div id="welcome-choices"></div></div>
+    <div class="dialog-head">
+      <div>
+        <h2 id="welcome-title" tabindex="-1" autofocus>Welcome to HOTAS Uplink</h2>
+        <p class="dialog-note" id="welcome-hint">Set up your flight controls for Star Citizen.</p>
+      </div>
+      <button type="button" id="welcome-close" class="square small-square" aria-label="Close welcome guide" hidden><i data-icon="close" aria-hidden="true"></i></button>
+    </div>
+    <div class="welcome-body">
+      <ul class="welcome-steps">
+        <li><strong>Check your layout.</strong> By default, Uplink looks for your active game bindings. If it opens a preset or starter, you’ll see its name in the top bar.</li>
+        <li><strong>Inspect a control.</strong> Click a label on the 3D model or press a button on your stick to see what it does.</li>
+        <li><strong>Edit a binding.</strong> Choose <b>Edit layout</b>, select a control, then search for the game action you want to assign.</li>
+        <li><strong>Use it in game.</strong> Save your layout. With Star Citizen closed, choose <b>Apply for next launch</b> and confirm.</li>
+      </ul>
+      <section class="welcome-setups" aria-labelledby="welcome-setup-title">
+        <h3 id="welcome-setup-title">Choose your controllers</h3>
+        <div id="welcome-choices"></div>
+      </section>
+      <p class="welcome-return">You can reopen this guide from the <b>Controllers</b> dropdown.</p>
+    </div>
   </dialog>
   <dialog id="picker" aria-labelledby="dialog-title"><div class="dialog-head"><h2 id="dialog-title"></h2><button class="square small-square" id="close-dialog" aria-label="Close"><i data-icon="close"></i></button></div><div id="dialog-content"></div></dialog>
   <dialog id="next-launch-dialog" aria-labelledby="next-launch-title" aria-describedby="next-launch-summary next-launch-detail">

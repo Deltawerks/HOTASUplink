@@ -564,10 +564,44 @@ h2 {
   font-weight: 600;
   text-overflow: ellipsis;
 }
-.welcome-body { padding: 15px 19px 19px; }
-#welcome-choices { display: grid; gap: 6px; margin-top: 14px; }
-#welcome-choices button { padding: 14px; }
+#controller-welcome {
+  width: min(580px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+}
+#controller-welcome[open] { display: flex; flex-direction: column; }
+#controller-welcome.welcome-startup::backdrop { background: var(--bg); }
+#controller-welcome .dialog-head { flex: none; gap: 12px; }
+#welcome-title:focus { outline: none; }
+#welcome-hint { margin-top: 4px; }
+.welcome-body { padding: 16px 19px 17px; overflow-y: auto; }
+.welcome-steps {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding-inline-start: 1.2em;
+  color: var(--muted);
+}
+.welcome-steps li::marker { color: var(--cyan); }
+.welcome-steps strong, .welcome-steps b { color: var(--txt); }
+.welcome-setups { border-top: 1px solid var(--edge); margin-top: 16px; padding-top: 14px; }
+.welcome-setups h3 { font-size: var(--type-body); }
+#welcome-choices { display: grid; gap: 6px; margin-top: 8px; }
+#welcome-choices button {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--bg);
+  border-color: #345a85;
+}
+#welcome-choices button:hover, #welcome-choices button:focus-visible { border-color: var(--blue-2); }
+#welcome-choices .welcome-choice-current { border-color: var(--blue-2); }
+.welcome-last-used {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--cyan-2);
+  font-size: var(--type-meta);
+}
 #welcome-choices i { color: var(--blue-2); }
+.welcome-return { margin-top: 12px; color: var(--muted); font-size: var(--type-label); }
 .sub-head {
   min-height: 45px;
   border-bottom: 1px solid var(--soft-edge);

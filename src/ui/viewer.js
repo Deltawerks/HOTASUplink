@@ -27,6 +27,7 @@ try {
   const saved = JSON.parse(localStorage.getItem('rig-setup') || '{}');
   setup.rigId = rigForId(saved.rigId).id;
   setup.controllerChosen = saved.controllerChosen === true && setup.rigId === saved.rigId;
+  setup.welcomeGuideSeen = setup.controllerChosen && saved.welcomeGuideSeen === true;
   if (saved.duoWindows && typeof saved.duoWindows === 'object') setup.duoWindows = saved.duoWindows;
   for (const rig of rigProfiles) {
     if (rig.devices.pedals && typeof saved.pedalVisibility?.[rig.id] === 'boolean')
@@ -1178,7 +1179,7 @@ function applyInput(event, wheelMoved = false) {
       markControl(item.id, 'pressed', !release);
     }
   }
-  if (document.hidden) return;
+  if (document.hidden || $('controller-welcome').open) return;
   const editing = editSession.active && !reference;
   if (editing) {
     if (editSession.saving || page !== 'rig' || document.querySelector('dialog[open]')) return;
@@ -1351,34 +1352,52 @@ function sceneUnavailable(message) {
   const open = assignedButton('Open binding sheet', () => updatePage('sheet'), 'text-button');
   status.replaceChildren(document.createTextNode(message + ' '), open);
 }
-function chooseFirstController() {
-  if (setup.controllerChosen) return;
-  const dialog = $('controller-welcome');
+const welcomeEntry = 'welcome-guide';
+const welcome = $('controller-welcome');
+const setupSelect = $('controller-setup');
+setupSelect.add(new Option('Welcome guide', welcomeEntry));
+for (const config of rigProfiles) setupSelect.add(new Option(config.shortName || config.name, config.id));
+function showWelcomeGuide(startup) {
+  welcome.classList.toggle('welcome-startup', startup);
+  $('welcome-close').hidden = !setup.controllerChosen;
   return new Promise(resolve => {
-    for (const config of rigProfiles) {
-      const button = assignedButton(config.name, () => {
-        controllerSetup = config;
-        setup.rigId = config.id;
-        setup.controllerChosen = true;
-        rememberSetup();
-        dialog.close();
-        resolve();
-      }, 'source-option');
+    function finish(id) {
+      welcome.close();
+      resolve(id);
+    }
+    $('welcome-choices').replaceChildren(...rigProfiles.map(config => {
+      const button = assignedButton(config.name, () => finish(config.id), 'source-option');
+      if (setup.controllerChosen && config.id === controllerSetup.id) {
+        button.classList.add('welcome-choice-current');
+        button.setAttribute('aria-current', 'true');
+        button.append(el('span', 'welcome-last-used', 'Last used'));
+      }
       const arrow = el('i');
       arrow.dataset.icon = 'arrow';
       button.append(arrow);
-      $('welcome-choices').append(button);
-    }
-    addIcons(dialog);
-    dialog.addEventListener('cancel', event => event.preventDefault());
-    dialog.showModal();
+      return button;
+    }));
+    addIcons(welcome);
+    $('welcome-close').onclick = () => finish(null);
+    welcome.oncancel = event => {
+      event.preventDefault();
+      if (setup.controllerChosen) finish(null);
+    };
+    welcome.showModal();
   });
 }
-const setupSelect = $('controller-setup');
+async function welcomeOnStartup() {
+  if (setup.welcomeGuideSeen) return;
+  const id = await showWelcomeGuide(true);
+  if (id) controllerSetup = rigForId(id);
+  setup.rigId = controllerSetup.id;
+  setup.controllerChosen = true;
+  setup.welcomeGuideSeen = true;
+  rememberSetup();
+}
 setupSelect.disabled = true;
-for (const config of rigProfiles) setupSelect.add(new Option(config.shortName || config.name, config.id));
 const unsubscribe = window.viewer.onInput(input);
-const [initial] = await Promise.all([window.viewer.state(), chooseFirstController()]);
+const [initial] = await Promise.all([window.viewer.state(), welcomeOnStartup()]);
 function openControllerScene() {
   rig?.dispose();
   rig = null;
@@ -1416,9 +1435,11 @@ function openControllerScene() {
 renderControllerSetup();
 openControllerScene();
 setupSelect.onchange = async () => {
-  const next = rigForId(setupSelect.value);
-  if (controllerSetup === next) return;
+  let id = setupSelect.value;
   setupSelect.value = controllerSetup.id;
+  if (id === welcomeEntry) id = await showWelcomeGuide(false);
+  if (!id || id === controllerSetup.id) return;
+  const next = rigForId(id);
   if (editSession.saving || nextLaunch.writing) return;
   setupSelect.disabled = true;
   try {
