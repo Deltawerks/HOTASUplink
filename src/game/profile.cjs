@@ -3,13 +3,14 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { readGameAssets } = require('./archive.cjs');
+const gameArchive = require('./archive.cjs');
 const { readXml, serializeXml } = require('./xml.cjs');
 const { starters, definitionsForStarter, validatedPedalAxes, createStarterProfile } = require('./starter-layouts.cjs');
 const { falconStarterId } = require('../rig/falcon-starter.mjs');
 const { writeLayout, namedLayoutRevision, readPhysicalHint, readHostHint } = require('./export.cjs');
-const { isFalconPedals, stickHand } = require('../rig/device-identity.mjs');
+const { isFalconPedals, isT16000m, stickFamily, stickHand } = require('../rig/device-identity.mjs');
 const { isJoystickBinding } = require('./joystick-bindings.cjs');
+const { confirmedDuoDevices } = require('../rig/t16000m-routing.mjs');
 const { compareJoysticks } = require('./verify.cjs');
 const { mergeJoystickBindings, routesFor } = require('./apply-bindings.cjs');
 const { applyActiveFile } = require('./active-files.cjs');
@@ -18,8 +19,11 @@ const defaultsName = 'data/libs/config/defaultprofile.xml';
 const localeName = 'data/localization/english/global.ini';
 const presets = {
   'builtin:gnx': { name: 'VKB Gladiator NXT Premium Dual', manufacturer: 'VKB', entry: 'data/libs/config/mappings/layout_vkb_gnx_prem_dual.xml' },
-  'builtin:scg': { name: 'VKB Space Gunfighter SCG Premium Dual', manufacturer: 'VKB', entry: 'data/libs/config/mappings/layout_vkb_scg_prem_dual.xml' }
+  'builtin:scg': { name: 'VKB Space Gunfighter SCG Premium Dual', manufacturer: 'VKB', entry: 'data/libs/config/mappings/layout_vkb_scg_prem_dual.xml' },
+  'builtin:t16000m-right': { name: 'Thrustmaster T.16000M Right Handed', manufacturer: 'Thrustmaster', entry: 'data/libs/config/mappings/layout_t16000m_right.xml' },
+  'builtin:t16000m-dual': { name: 'Thrustmaster T.16000M Dual', manufacturer: 'Thrustmaster', entry: 'data/libs/config/mappings/layout_t16000m_dual.xml' }
 };
+const isGamePreset = id => Object.hasOwn(presets, id);
 const activeRelative = path.join('user', 'client', '0', 'Profiles', 'default', 'actionmaps.xml');
 let catalogCache = null;
 
@@ -104,7 +108,7 @@ async function assembleCatalog(archive, loose, looseProfile) {
   if (!loose) names.push(localeName);
   let assets = new Map();
   if (archive) {
-    try { assets = await readGameAssets(archive, names); }
+    try { assets = await gameArchive.readGameAssets(archive, names); }
     catch (error) { reportReadError('Installed game archive could not be read: ', error); }
   } else diagnostics.push('Installed game archive could not be read: Data.p4k is unavailable.');
   let locale = assets.get(localeName);
@@ -155,8 +159,14 @@ async function catalogFor(livePath) {
   }
 }
 
-function deviceRole(product, sourceKey) {
+function deviceRole(product, sourceKey, slot) {
   if (isFalconPedals(product)) return 'pedals';
+  // Both T.16000M grips report the same product. These slot roles describe
+  // only the game's stock layouts: JS1 is the firing stick and JS2 strafes.
+  if ((sourceKey === 'builtin:t16000m-right' || sourceKey === 'builtin:t16000m-dual') && isT16000m(product)) {
+    if (slot === 1) return 'right';
+    if (slot === 2 && sourceKey === 'builtin:t16000m-dual') return 'left';
+  }
   // The stock SCG pair's right-hand member is unqualified, but its product ID
   // is explicit. Apply that knowledge only to this stock preset.
   if (sourceKey === 'builtin:scg' && /\{0126231d-/i.test(product)) return 'right';
@@ -170,9 +180,10 @@ function readDevices(profile, sourceKey) {
     const slot = Number(opt.attrs.instance);
     if (Number.isInteger(slot) && slot > 0) {
       const product = opt.attrs.Product?.trim() || '';
-      const hint = readHostHint(opt, slot);
+      let hint = readHostHint(opt, slot);
+      if (hint?.family && product && stickFamily(product) !== hint.family) hint = null;
       if (!product && !hint) continue;
-      const role = deviceRole(product, sourceKey);
+      const role = deviceRole(product, sourceKey, slot);
       devices.set(slot, { slot, device: role !== 'unknown' ? role : hint?.device || 'unknown', product,
         ...(!product && hint?.family ? { family: hint.family } : {}) });
     }
@@ -272,7 +283,7 @@ async function readSource(livePath, profilePath, catalog, pedalAxes) {
     return { source, profile, root: profile };
   }
   const active = path.join(livePath, activeRelative);
-  const isBuiltin = Object.hasOwn(presets, profilePath ?? '');
+  const isBuiltin = isGamePreset(profilePath);
   const file = isBuiltin ? profilePath : path.resolve(livePath, profilePath || active);
   const kind = isBuiltin ? 'builtin' : path.relative(active, file) === '' ? 'active' : 'export';
   const source = { kind, path: file, livePath, build: await buildVersion(livePath), name: '', modifiedAt: null, revision: null };
@@ -319,8 +330,9 @@ async function loadProfile({ livePath, profilePath, pedalAxes }) {
   return { source, devices: [...devices.values()], bindings, diagnostics };
 }
 
-function readRig(profile, sourceKey, definitions) {
-  const devices = readDevices(profile, sourceKey);
+function readRig(profile, sourceKey, definitions, duoHands) {
+  let devices = readDevices(profile, sourceKey);
+  if (duoHands) devices = new Map(confirmedDuoDevices([...devices.values()], duoHands).map(d => [d.slot, d]));
   const bindings = resolveBindings(profile, definitions, devices);
   for (const { slot } of bindings) {
     if (!devices.has(slot)) devices.set(slot, { slot, device: 'unknown', product: '' });
@@ -359,7 +371,7 @@ async function saveLayout(options) {
 async function applyNextLaunch({ livePath, profilePath, expectedRevision, expectedActiveRevision, scope }, checkGameClosed) {
   livePath = path.resolve(livePath);
   const mappingDir = path.join(livePath, 'user/client/0/Controls/Mappings');
-  if (!Object.hasOwn(presets, profilePath ?? '') &&
+  if (!isGamePreset(profilePath) &&
       !(typeof profilePath === 'string' && /\.xml$/i.test(profilePath) &&
         path.relative(mappingDir, path.dirname(path.resolve(livePath, profilePath))) === '')) {
     throw new Error('Choose a saved layout or a game preset to apply.');
@@ -372,14 +384,15 @@ async function applyNextLaunch({ livePath, profilePath, expectedRevision, expect
   };
   ensureCurrent(preset.source.revision);
   const definitions = catalog.definitions;
-  const { devices: presetDevices, bindings } = readRig(preset.profile, profilePath, definitions);
+  const duo = scope?.family === 'thrustmaster' ? scope : null;
+  const { devices: presetDevices, bindings } = readRig(preset.profile, profilePath, definitions, duo?.sourceHands);
   let unlistedActions;
   const result = await applyActiveFile({
     livePath, expectedActiveRevision,
     transform(bytes) {
       const activeRoot = readXml(bytes);
       const activeProfile = nodes(activeRoot, 'ActionProfiles')[0] || activeRoot;
-      const activeDevices = readRig(activeProfile, undefined, definitions).devices;
+      const activeDevices = readRig(activeProfile, undefined, definitions, duo?.activeHands).devices;
       const selected = routesFor(presetDevices, activeDevices, scope, preset.profile).routes;
       unlistedActions = new Set(bindings.filter(row => selected.has(row.slot)).map(row => idFor(row.context, row.action)).filter(id => !definitions.has(id)));
       return mergeJoystickBindings({ activeRoot, presetProfile: preset.root, definitions, activeDevices, presetDevices, scope });
@@ -419,8 +432,9 @@ async function verifyLayout({ livePath, profilePath, expectedRevision, scope }) 
     if (!active.profile.attrs.version && !active.profile.attrs.profileName && !nodes(active.profile, 'actionmap').length) {
       return unconfirmed('The active file does not contain a recognizable game profile.');
     }
-    const expectedRig = readRig(saved.profile, profilePath, catalog.definitions);
-    const activeRig = readRig(active.profile, undefined, catalog.definitions);
+    const duo = scope?.family === 'thrustmaster' ? scope : null;
+    const expectedRig = readRig(saved.profile, profilePath, catalog.definitions, duo?.sourceHands);
+    const activeRig = readRig(active.profile, undefined, catalog.definitions, duo?.activeHands);
     const match = scope ? routesFor(expectedRig.devices, activeRig.devices, scope, saved.profile) : null;
     const selected = match ? { saved: new Set(match.routes.keys()), active: match.targetSlots, routes: match.routes } : null;
     if (selected) {
@@ -446,4 +460,4 @@ async function verifyLayout({ livePath, profilePath, expectedRevision, scope }) 
   }
 }
 
-module.exports = { loadProfile, listSources, listActions, saveLayout, namedLayoutRevision, verifyLayout, applyNextLaunch };
+module.exports = { isGamePreset, loadProfile, listSources, listActions, saveLayout, namedLayoutRevision, verifyLayout, applyNextLaunch };

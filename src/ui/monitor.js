@@ -1,5 +1,5 @@
 import { createMonitorHistory } from './monitor-history.mjs';
-import { isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
+import { isFalconPedals, isT16000m, stickFamily, stickHand } from '../rig/device-identity.mjs';
 
 const byId = (id) => document.getElementById(id);
 
@@ -21,7 +21,9 @@ function savedDeviceFor(device, profile) {
   });
   const side = stickHand(device);
   const family = stickFamily(device);
-  const candidates = exact.length ? exact : isFalconPedals(device) ? saved.filter(isFalconPedals)
+  if (isT16000m(device) && side === 'unknown') return null;
+  const candidates = isT16000m(device) ? saved.filter(entry => isT16000m(entry) && entry.device === side)
+    : exact.length ? exact : isFalconPedals(device) ? saved.filter(isFalconPedals)
     : saved.filter((entry) => side !== 'unknown' && entry.device === side && stickFamily(entry) === family);
   if (candidates.length !== 1) return null;
   const entry = candidates[0];

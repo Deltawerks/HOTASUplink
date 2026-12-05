@@ -26,10 +26,10 @@ async function setup(t, installed = false) {
   return livePath;
 }
 
-test('both bundled layouts identify each hand and offer editable flight actions without a game installation', async t => {
+test('bundled flight layouts identify each hand and offer editable actions without a game installation', async t => {
   const livePath = await setup(t);
   const sources = await listSources(livePath);
-  assert.deepEqual(sources.map(s => s.path), ['starter:vkb', 'starter:virpil']);
+  assert.deepEqual(sources.map(s => s.path), ['starter:vkb', 'starter:virpil', 'starter:t16000m-duo']);
   for (const source of sources) {
     const options = { livePath, profilePath: source.path };
     const preview = await loadProfile(options);
@@ -43,7 +43,7 @@ test('both bundled layouts identify each hand and offer editable flight actions 
     assert.ok(preview.devices.every(d => stickFamily(d) === source.manufacturer.toLowerCase()));
     const boost = preview.bindings.find(row => row.action === 'v_afterburner');
     assert.equal(boost.device, 'left');
-    assert.equal(boost.input, source.path === 'starter:vkb' ? 'button1' : 'button4');
+    assert.equal(boost.input, source.path === 'starter:virpil' ? 'button4' : 'button1');
     assert.equal(boost.label, 'Boost');
     assert.equal((await listActions(options)).length, starterDefinitions.size);
     await assert.rejects(saveLayout({ ...options, name: 'Flight', expectedRevision: preview.source.revision }), /Choose.*LIVE/);

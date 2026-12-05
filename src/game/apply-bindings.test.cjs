@@ -33,6 +33,21 @@ function inputsFor(text, name) {
   return node?.children.filter(n => ['rebind', 'addbind'].includes(n.tag)).map(n => n.attrs.input) || [];
 }
 
+test('identical T.16000M product IDs follow confirmed hands across slot changes', () => {
+  const stick = 'T.16000M {B10A044F-0000-0000-0000-504944564944}';
+  const pair = registry([[1, 'right', stick], [2, 'left', stick]]);
+  const actual = registry([[1, 'left', stick], [2, 'right', stick], [3, 'unknown', 'TWCS Throttle']]);
+  const preset = map(declarations(pair) + group(action('fire', bind('js1_button1')) + action('strafe', bind('js2_rotz'))));
+  const active = map(declarations(actual) + group(action('fire', bind('js3_button4'))));
+  const options = { presetDevices: pair, activeDevices: actual, scope: { family: 'thrustmaster', pedals: false } };
+  const updated = merge(active, preset, options);
+  assert.deepEqual(inputsFor(updated, 'fire').sort(), ['js2_button1', 'js3_button4']);
+  assert.deepEqual(inputsFor(updated, 'strafe'), ['js1_rotz']);
+
+  const unconfirmed = registry([[1, 'unknown', stick], [2, 'unknown', stick]]);
+  assert.throws(() => merge(map(declarations(unconfirmed)), preset, { ...options, activeDevices: unconfirmed }), /uniquely match/);
+});
+
 test('routes both hands across a reorder and retains the active wrapper, calibration, unrelated inputs, and modifiers', () => {
   const keep = '<options type="joystick" instance="1" Product="VKB R"><axis invert="1"/></options>';
   const active = '\uFEFF<?xml version="1.0" encoding="UTF-8"?>\r\n<ActionMaps><ActionProfiles profileName="default">' +

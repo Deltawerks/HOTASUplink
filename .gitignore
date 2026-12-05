@@ -20,6 +20,8 @@ output/
 !/assets/rig/virpil-alpha-prime-left.glb
 !/assets/rig/virpil-alpha-prime-right.glb
 !/assets/rig/virpil-r1-falcon-pedals.glb
+!/assets/rig/t16000m-fcs-left.glb
+!/assets/rig/t16000m-fcs-right.glb
 
 # The game supplies its own data and profiles at runtime.
 *.p4k

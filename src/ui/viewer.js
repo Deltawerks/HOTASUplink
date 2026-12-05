@@ -1,6 +1,7 @@
 import { createRig } from '../rig/index.js';
 import { defaultRig, rigForId, rigProfiles } from '../rig/profiles.mjs';
-import { stickFamily } from '../rig/device-identity.mjs';
+import { isT16000m, stickFamily } from '../rig/device-identity.mjs';
+import { duoSignature, pairDuoProfile, pairWindowsSticks } from '../rig/t16000m-routing.mjs';
 import { buildSheet, isPedalToeAxis, isWheelAxis, liveHand, physicalInput } from './bindings.mjs';
 import { actionNames, canLocate, orderedActions, rigLabels } from './rig-labels.mjs';
 import { createMonitor } from './monitor.js';
@@ -26,6 +27,7 @@ try {
   const saved = JSON.parse(localStorage.getItem('rig-setup') || '{}');
   setup.rigId = rigForId(saved.rigId).id;
   setup.controllerChosen = saved.controllerChosen === true && setup.rigId === saved.rigId;
+  if (saved.duoWindows && typeof saved.duoWindows === 'object') setup.duoWindows = saved.duoWindows;
   for (const rig of rigProfiles) {
     if (rig.devices.pedals && typeof saved.pedalVisibility?.[rig.id] === 'boolean')
       setup.pedalVisibility[rig.id] = saved.pedalVisibility[rig.id];
@@ -78,6 +80,7 @@ let profile = blank(),
   sourceId = 'active',
   layoutChoice = 'auto',
   autoNotice = '',
+  checkedActive = null,
   needsGameFolder = false,
   page = 'rig';
 let sheet = [],
@@ -97,6 +100,7 @@ let controlById = new Map(), learnedControls = new Map(), slotByHost = new Map()
 const heldButtons = new Map();
 const wheelPositions = new Map();
 let axisIdentifiers = [];
+let duoCapture = null;
 const activeInputs = new Set();
 const monitor = createMonitor();
 const nextLaunch = createNextLaunch({
@@ -251,6 +255,8 @@ function setNotice() {
   let text = '';
   let level = 'info';
   const missing = sourceId === 'active' && profile.source.missing;
+  const unidentifiedHardware = controllerSetup.family === 'thrustmaster' &&
+    hardware.some(d => d.readable !== false && isT16000m(d) && liveHand(d, controllerSetup.family) === 'unknown');
   if (sourceError) {
     text = sourceError;
     level = 'error';
@@ -258,6 +264,8 @@ function setNotice() {
     text = 'Choose your Star Citizen LIVE folder to load your bindings.';
   } else if (missing === 'active-profile') {
     text = 'This installation has no saved active profile. Save a binding in Star Citizen, then reload the profile here.';
+  } else if (needsDuoHands()) {
+    text = 'These T.16000M sticks share a product name. Match the game slots to your hands to see their bindings.';
   } else if (autoNotice) {
     text = autoNotice;
   } else if (profile.source.kind === 'starter' && !profile.source.canSave) {
@@ -265,6 +273,8 @@ function setNotice() {
   } else if (profile.diagnostics?.some((d) => /unavailable|failed|could not/i.test(d))) {
     text = 'Some game data could not be read. See Profile details.';
     level = 'warning';
+  } else if (unidentifiedHardware) {
+    text = 'Identify the connected T.16000M sticks to see live button presses on the models.';
   } else if (controllerSetup.devices.sem && liveSide && ['left', 'right'].includes(previousHost?.device) && previousHost.device !== liveSide) {
     text = `Saved SEM bindings use the ${previousHost.device} stick. Windows sees the SEM on the ${liveSide} stick.`;
     if (currentHost.readable !== false) text += ' Live input is available in Input monitor.';
@@ -273,6 +283,8 @@ function setNotice() {
   notice.dataset.level = level;
   $('notice-message').textContent = text;
   $('notice-folder').hidden = !missing && !needsGameFolder && !(profile.source.kind === 'starter' && !profile.source.canSave);
+  $('notice-active').hidden = !autoNotice || !checkedActive || checkedActive.missing || !!sourceError;
+  $('notice-duo').hidden = !(needsDuoHands() || unidentifiedHardware) || !!sourceError;
   notice.hidden = !text;
 }
 function rebuild() {
@@ -592,13 +604,19 @@ async function automaticLayout() {
   const hasStickLabels = data => currentSheet(data).some(control =>
     (control.device === 'left' || control.device === 'right') && canLocate(control) && control.rows.length);
   let reason;
+  let activeSource = null;
   let needsFolder = false;
   try {
     const active = await window.viewer.profile('active');
-    if (hasStickLabels(active)) return { id: 'active', data: active };
-    needsFolder = active.source.missing === 'game-data';
-    reason = needsFolder ? 'Choose your LIVE folder to see your game bindings.' :
-      active.source.missing ? 'Star Citizen has no saved active profile yet.' :
+    const paired = controllerSetup.family === 'thrustmaster' ? pairDuoProfile(active, savedDuoHands('active')) : active;
+    const unpaired = paired.devices.filter(d => controllerSetup.family === 'thrustmaster' && isT16000m(d) && d.device === 'unknown');
+    if (hasStickLabels(paired) || paired.bindings.some(row => unpaired.some(d => d.slot === row.slot))) {
+      return { id: 'active', data: active };
+    }
+    activeSource = active.source;
+    needsFolder = Boolean(active.source.missing);
+    reason = active.source.missing === 'game-data' ? 'Choose your LIVE folder to see your game bindings.' :
+      active.source.missing ? 'No active game profile was found in this installation.' :
         'Your active profile has no mapped controls on these sticks.';
   } catch (error) {
     reason = 'Could not read your active profile. ' + error.message;
@@ -608,14 +626,14 @@ async function automaticLayout() {
     try {
       if ((await window.viewer.sources()).some(source => source.id === gamePreset)) {
         const data = await window.viewer.profile(gamePreset);
-        if (hasStickLabels(data)) return { id: gamePreset, data, notice: 'Showing a Star Citizen preset. ' + reason, needsFolder };
+        if (hasStickLabels(data)) return { id: gamePreset, data, notice: 'Showing a Star Citizen preset. ' + reason, needsFolder, activeSource };
       }
     } catch {
       // The installed preset may have disappeared during a game update. The packaged starter is still available.
     }
   }
   return { id: starterLayout, data: await readLayout(starterLayout),
-    notice: 'Showing the HOTAS Uplink starter. ' + reason, needsFolder };
+    notice: 'Showing the HOTAS Uplink starter. ' + reason, needsFolder, activeSource };
 }
 async function load(choice, justSaved = null) {
   if (editSession.active && !(await editSession.requestClose())) return;
@@ -630,10 +648,12 @@ async function load(choice, justSaved = null) {
     const result = choice === 'auto' ? await automaticLayout() :
       { id: choice, data: choice === 'blank' ? blank() : await readLayout(choice) };
     if (token !== requestId) return;
-    profile = result.data;
     sourceId = result.id;
+    profile = controllerSetup.family === 'thrustmaster'
+      ? pairDuoProfile(result.data, savedDuoHands(sourceId)) : result.data;
     layoutChoice = choice;
     autoNotice = result.notice || '';
+    checkedActive = result.activeSource || null;
     needsGameFolder = Boolean(result.needsFolder);
     observed = null;
     // Previous builds also stored "active" after automatic loads.
@@ -661,10 +681,20 @@ function showLayoutHandoff(justSaved = null) {
   if (sourceError || !(sourceId.startsWith('export:') || sourceId.startsWith('builtin:'))) return;
   const saved = justSaved || { sourceId, revision: profile.source.revision, name: sourceName() };
   handoff.show({ ...saved, setupName: controllerSetup.shortName || controllerSetup.name,
-    scope: { family: controllerSetup.family, pedals: pedalsEnabled() } }, Boolean(justSaved));
+    scope: { family: controllerSetup.family, pedals: pedalsEnabled(),
+      ...(controllerSetup.family === 'thrustmaster' ? { sourceHands: savedDuoHands(sourceId), activeHands: savedDuoHands('active') } : {}) } }, Boolean(justSaved));
 }
 function layoutPreferenceKey() {
   return 'layout-source/' + livePath.toLowerCase() + '/' + controllerSetup.id;
+}
+function duoHandsKey(id) {
+  return 't16000m-slots/' + livePath.toLowerCase() + '/' + id.toLowerCase();
+}
+function savedDuoHands(id) {
+  try { return JSON.parse(localStorage.getItem(duoHandsKey(id))); } catch { return null; }
+}
+function needsDuoHands() {
+  return controllerSetup.family === 'thrustmaster' && profile.devices.some(d => isT16000m(d) && d.device === 'unknown');
 }
 async function loadControllerLayout() {
   const request = requestId;
@@ -682,6 +712,7 @@ async function loadControllerLayout() {
 }
 function openDialog(title, className = '') {
   axisIdentifiers = [];
+  duoCapture = null;
   $('picker').className = className;
   $('dialog-title').textContent = title;
   const content = $('dialog-content');
@@ -694,6 +725,101 @@ function section(parent, title) {
   s.append(el('h3', '', title));
   parent.append(s);
   return s;
+}
+function duoSlotFields(root, id, data) {
+  const area = section(root, id === 'active' ? 'Active game profile' : 'Saved layout');
+  const records = data.devices.filter(isT16000m);
+  if (!records.length) {
+    area.append(el('p', 'dialog-note', 'No T.16000M joystick slots were found in this profile.'));
+    return null;
+  }
+  const paired = pairDuoProfile(data, savedDuoHands(id));
+  const controls = {};
+  for (const hand of ['left', 'right']) {
+    const label = el('label', 'monitor-host-label', hand === 'left' ? 'Left stick' : 'Right stick');
+    const select = el('select', 'monitor-host-select');
+    const fixed = records.find(d => d.device === hand);
+    select.add(new Option('Choose game slot', ''));
+    for (const d of records.filter(d => fixed ? d === fixed : d.device === 'unknown')) {
+      const actions = data.bindings.filter(row => row.slot === d.slot && row.origin === 'profile');
+      const examples = [...new Set(actions.map(row => row.label))].slice(0, 2).join(', ');
+      select.add(new Option('JS' + d.slot + (examples ? ' · ' + examples : ''), String(d.slot)));
+    }
+    select.value = String(paired.devices.find(d => isT16000m(d) && d.device === hand)?.slot || '');
+    select.disabled = Boolean(fixed) || select.length === 1;
+    controls[hand] = select;
+    label.append(select);
+    area.append(label);
+  }
+  return () => {
+    const left = Number(controls.left.value) || null;
+    const right = Number(controls.right.value) || null;
+    if (left && left === right) throw new Error('Choose different game slots for the left and right sticks.');
+    return [duoHandsKey(id), JSON.stringify({ signature: duoSignature(records), left, right })];
+  };
+}
+async function openDuoSettings() {
+  if (editSession.active && !(await editSession.requestClose())) return;
+  const root = openDialog('Identify T.16000M sticks', 'settings-dialog');
+  const loadingNote = el('p', 'dialog-note', 'Reading joystick slots…');
+  root.append(loadingNote);
+  const ids = sourceId.startsWith('export:') ? ['active', sourceId] : ['active'];
+  const sources = await Promise.allSettled(ids.map(id => window.viewer.profile(id)));
+  if (!loadingNote.isConnected || !$('picker').open) return;
+  loadingNote.textContent = 'Match each hand to the joystick number shown in Star Citizen’s keybindings.';
+  const fields = [];
+  sources.forEach((source, i) => {
+    if (source.status === 'fulfilled') {
+      const read = duoSlotFields(root, ids[i], source.value);
+      if (read) fields.push(read);
+    } else root.append(el('p', 'dialog-note', 'Could not read the joystick slots for ' + ids[i] + '.'));
+  });
+  const area = section(root, 'Live input');
+  area.append(el('p', 'dialog-note', 'Identify each connected stick to highlight its controls as you use them.'));
+  const windows = { ...setup.duoWindows };
+  const buttons = {};
+  let listening = null;
+  const message = el('p', 'dialog-note');
+  message.setAttribute('role', 'status');
+  function refresh() {
+    const sticks = hardware.filter(d => isT16000m(d) && d.readable !== false);
+    for (const hand of ['left', 'right']) {
+      const button = buttons[hand];
+      button.disabled = !sticks.length;
+      button.textContent = 'Identify ' + hand + ' stick' +
+        (sticks.some(d => d.id === windows[hand]) ? ' · connected' : windows[hand] ? ' · disconnected' : '');
+    }
+    message.textContent = !sticks.length ? 'Connect a T.16000M to identify it.' :
+      listening ? 'Press a button on the ' + listening + ' stick.' : '';
+  }
+  for (const hand of ['left', 'right']) {
+    buttons[hand] = assignedButton('', () => { listening = listening === hand ? null : hand; refresh(); });
+    area.append(buttons[hand]);
+  }
+  area.append(message);
+  duoCapture = { refresh, press(id) {
+    if (!listening || !hardware.some(d => d.id === id && isT16000m(d) && d.readable !== false)) return;
+    const other = listening === 'left' ? 'right' : 'left';
+    if (windows[other] === id) delete windows[other];
+    windows[listening] = id;
+    listening = null;
+    refresh();
+  } };
+  refresh();
+  const error = el('p', 'dialog-note');
+  error.setAttribute('role', 'alert');
+  root.append(error, assignedButton('Save stick assignments', async () => {
+    try {
+      const settings = fields.map(read => read());
+      for (const [key, value] of settings) localStorage.setItem(key, value);
+    } catch (e) { error.textContent = e.message; return; }
+    setup.duoWindows = windows;
+    rememberSetup();
+    duoCapture = null;
+    $('picker').close();
+    receiveDevices(hardware);
+    await load(layoutChoice);
+  }));
 }
 async function chooseSource() {
   const host = openDialog('Choose layout');
@@ -810,6 +936,9 @@ function openSettings() {
   heading.append(label, value);
   appearance.append(heading, slider, notes);
   if (controllerSetup.devices.sem) addVkbSettings(root);
+  if (controllerSetup.family === 'thrustmaster') {
+    section(root, 'Thrustmaster sticks').append(assignedButton('Identify sticks…', openDuoSettings, 'text-button'));
+  }
   if (pedalsEnabled()) addAxisSettings(root, 'pedals');
   addUpdateControls(section(root, 'App updates'));
   const about = section(root, 'About HOTAS Uplink');
@@ -928,10 +1057,21 @@ function addAxisSettings(root, kind) {
 function detailsDialog() {
   const root = openDialog('Profile details'),
     src = section(root, 'Viewing');
-  src.append(el('p', '', sourceName()), el('p', '', profile.source.path || 'Empty layout'));
+  src.append(el('p', '', sourceName()));
+  if (profile.source.path && !['starter', 'builtin'].includes(profile.source.kind))
+    src.append(el('p', '', profile.source.path));
   if (profile.source.modifiedAt)
     src.append(el('p', '', 'Saved ' + new Date(profile.source.modifiedAt).toLocaleString()));
-  const d = section(root, 'Joysticks recorded in this profile');
+  if (sourceError || autoNotice) src.append(el('p', 'dialog-note', sourceError || autoNotice));
+  const installation = section(root, 'Game installation');
+  installation.append(el('p', '', livePath));
+  if (checkedActive?.path) installation.append(el('p', 'dialog-note', 'Active file checked · ' + checkedActive.path));
+  if (sourceId !== 'active') installation.append(assignedButton('View active game profile', () => {
+    $('picker').close();
+    load('active');
+  }, 'text-button'));
+  installation.append(assignedButton('Choose LIVE folder…', chooseInstallation, 'text-button'));
+  const d = section(root, profile.source.kind === 'starter' ? 'Controllers in this starter' : 'Joysticks recorded in this profile');
   for (const device of profile.devices)
     d.append(
       el(
@@ -1005,13 +1145,14 @@ function syncHeldControls() {
 }
 function receiveDevices(devices) {
   const hadPedals = pedalsEnabled();
-  hardware = devices;
+  hardware = pairWindowsSticks(devices, setup.duoWindows);
   if (hadPedals !== pedalsEnabled()) {
     syncPedalView();
     rebuild();
     if (!loading) showLayoutHandoff();
   }
   for (const identifier of axisIdentifiers) identifier.refresh();
+  duoCapture?.refresh();
   heldButtons.clear();
   for (const device of devices) heldButtons.set(device.id, new Set(device.pressedButtons || []));
   syncHeldControls();
@@ -1090,6 +1231,10 @@ function input(event) {
     return;
   }
   monitor.record(event);
+  if (duoCapture && $('picker').open) {
+    if (event.type === 'button' && event.pressed) duoCapture.press(event.id);
+    return;
+  }
   if (event.type === 'axis') {
     if (document.hidden) return;
     const mapped = physicalInput(event, hardware, controllerSetup.controlsByDevice, controllerSetup.family);
@@ -1186,11 +1331,13 @@ $('locate').onclick = () => {
 $('hardware').onclick = openSettings;
 $('diagnostics').onclick = detailsDialog;
 $('notice-folder').onclick = chooseInstallation;
+$('notice-active').onclick = () => load('active');
+$('notice-duo').onclick = openDuoSettings;
 $('source').onclick = chooseSource;
 $('use-automatic').onclick = () => load('auto');
 $('refresh').onclick = () => load(layoutChoice);
 $('close-dialog').onclick = () => $('picker').close();
-$('picker').addEventListener('close', () => { if (!$('picker').open) axisIdentifiers = []; });
+$('picker').addEventListener('close', () => { if (!$('picker').open) { axisIdentifiers = []; duoCapture = null; } });
 $('picker').addEventListener('click', (e) => {
   if (e.target === $('picker')) {
     const r = $('picker').getBoundingClientRect();

@@ -264,6 +264,37 @@ test('Quick view names the physical hat through selection and uses its actual in
   }
 });
 
+test('Quick view exposes flight and driving on each bound stick axis at overview scale', () => {
+  const bindings = [
+    ['right', 'y', 'spectator', 'camera_pitch', 'Camera pitch'],
+    ['right', 'x', 'spaceship_movement', 'v_yaw', 'Yaw'],
+    ['right', 'y', 'spaceship_movement', 'v_pitch', 'Pitch'],
+    ['left', 'x', 'custom', 'custom_pan', 'Custom pan'],
+    ['left', 'y', 'vehicle_driver', 'v_move', 'Drive Forward / Backward'],
+    ['left', 'y', 'spaceship_movement', 'v_strafe_longitudinal', 'Throttle - Forward / Back'],
+  ].map(([device, input, context, action, label]) => ({ device, slot: device === 'right' ? 1 : 2, input, context, action, label }));
+  for (const rig of [defaultRig, rigForId(virpilAlphaId)]) {
+    const sheet = buildSheet({ bindings }, rig.controlsByDevice, {}, rig.family);
+    const opts = { compact: true, context: 'flying', editing: true };
+    const axes = rigLabels(sheet, 'all', null, opts).filter(item => item.group === 'motion');
+    const right = axes.find(item => item.device === 'right');
+    const left = axes.find(item => item.device === 'left');
+    assert.deepEqual(right.axisSlots.map(s => [s.key, s.compactName, s.extraCount]), [
+      ['x', 'Yaw', 0], ['y', 'Pitch', 1],
+    ]);
+    assert.deepEqual(left.axisSlots.map(s => [s.key, s.compactName, s.extraCount]), [
+      ['x', 'Custom pan', 0], ['y', 'Flight · Throttle Forward / Back\nGround · Drive Forward / Backward', 0],
+    ]);
+    assert.ok(right.groupEntries.some(entry => !entry.actions.length));
+    assert.ok(right.groupEntries.find(entry => entry.key === 'y').actions.some(action => action.contextId === 'spectator'));
+    assert.ok(right.editSlots);
+    const [focused] = rigLabels(sheet, 'left', null, { ...opts, context: 'all' }).filter(item => item.group === 'motion');
+    assert.equal(focused.device, 'left');
+    assert.match(focused.axisSlots[1].compactName, /^Ground · Drive Forward \/ Backward\nFlight · /);
+    assert.ok(rigLabels(sheet, 'left', null, { ...opts, reference: true }).every(item => !item.axisSlots));
+  }
+});
+
 test('compact chips follow staged moves and keep unknown action names readable', () => {
   const row = { context: 'custom', action: 'v_calibrate_aux_bay_2', gesture: 'Delayed press', device: 'right', slot: 1 };
   const before = buildSheet({ bindings: [{ ...row, input: 'button16' }] }, controlsByDevice);

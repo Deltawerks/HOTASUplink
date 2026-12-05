@@ -112,7 +112,7 @@ export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb'
   for (const control of inventory) {
     if (control.device === 'sem' && setup.placement === 'off') continue;
     const wheel = setup[control.device + 'Wheel'];
-    const key = hands.has(control.device) && control.group === 'throttle' && isWheelAxis(wheel) ? wheel : control.key;
+    const key = family === 'vkb' && hands.has(control.device) && control.group === 'throttle' && isWheelAxis(wheel) ? wheel : control.key;
     const id = control.device + ':' + key;
     const entry = { ...control, family, key, id, rows: [] };
     if (control.device === 'pedals' && control.needsCapture) {

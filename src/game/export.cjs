@@ -8,7 +8,7 @@ const { lockProfile, readProfileFile } = require('./active-files.cjs');
 const { isJoystickBinding, occupied, defaultJoystickRows, canonicalJoystickRows } = require('./joystick-bindings.cjs');
 const { normalizeActivationMode } = require('../ui/binding-gesture.mjs');
 const { isPedalToeAxis } = require('../ui/bindings.mjs');
-const { stickFamily, isFalconPedals } = require('../rig/device-identity.mjs');
+const { stickFamily, isStickFamily, isFalconPedals } = require('../rig/device-identity.mjs');
 
 const element = (tag, attrs = {}) => ({ tag, attrs, children: [] });
 const side = value => value === 'left' || value === 'right';
@@ -51,13 +51,15 @@ function physicalHintComment(context, action, attrs, device, key) {
 }
 
 function readHostHint(node, slot) {
-  const marker = /<!-- (?:HOTAS UPLINK|VKBTOOL) HOST v1 (\d+) (left|right)(?: (virpil))? -->/.exec(node.provenanceComment ?? bodyOf(node));
-  return marker && Number(marker[1]) === slot ? { device: marker[2], family: marker[3] } : null;
+  const marker = /<!-- (?:HOTAS UPLINK|VKBTOOL) HOST v1 (\d+) (left|right)(?: ([a-z]+))? -->/.exec(node.provenanceComment ?? bodyOf(node));
+  if (!marker || Number(marker[1]) !== slot || (marker[3] && !isStickFamily(marker[3]))) return null;
+  return { device: marker[2], family: marker[3] };
 }
 
 function hostHint(route) {
-  const family = route.family === 'virpil' ? ' virpil' : '';
-  return '<!-- HOTAS UPLINK HOST v1 ' + route.slot + ' ' + route.device + family + ' -->';
+  const family = route.family || stickFamily(route);
+  const suffix = isStickFamily(family) && family !== 'vkb' ? ' ' + family : '';
+  return '<!-- HOTAS UPLINK HOST v1 ' + route.slot + ' ' + route.device + suffix + ' -->';
 }
 
 function child(parent, tag, attrs = {}) {
@@ -115,7 +117,7 @@ function declareDevice(root, registry, route, deviceRole) {
   if (!opt.attrs.Product && product) opt.attrs.Product = product;
   if (!routable(knownSide)) opt.provenanceComment = hostHint(route);
   registry.set(route.slot, { slot: route.slot, device: route.device, product,
-    ...(!product && route.family === 'virpil' ? { family: route.family } : {}) });
+    ...(!product && route.family && route.family !== 'vkb' ? { family: route.family } : {}) });
 }
 
 function ensureHeaderDevices(root, header, registry) {
@@ -292,8 +294,7 @@ async function writeLayout({ livePath, name, profile, blank, devices = [], edits
   } else checkName(name);
   if (!Array.isArray(edits) || !Array.isArray(devices)) throw new Error('Invalid layout edits or devices.');
   const { root, header } = prepareProfile(profile, name);
-  // The stock Gunfighter preset omits the right-side suffix from its product name.
-  // Carry its known side into the standalone exported profile.
+  // Keep known slot roles when the product alone cannot identify a hand.
   for (const route of registry.values()) {
     if (side(route.device) && !side(deviceRole(route.product))) {
       const opt = child(root, 'options', { type: 'joystick', instance: String(route.slot) });
@@ -306,7 +307,7 @@ async function writeLayout({ livePath, name, profile, blank, devices = [], edits
     const family = route.family ?? productFamily;
     const savedFamily = isFalconPedals(saved) ? 'virpil' : stickFamily(saved);
     if (family && (
-      !['vkb', 'virpil'].includes(family) ||
+      !isStickFamily(family) ||
       (route.product && productFamily !== family) ||
       ((saved?.product || routable(saved?.device)) && savedFamily !== family)
     )) throw new Error('The selected slot and controller must belong to the same joystick family.');

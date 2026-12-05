@@ -30,6 +30,28 @@ test('VIRPIL edits route through the matching family and hand even when a VKB or
   assert.deepEqual(offline.deviceRecord, { slot: 1, device: 'right', product: '', family: 'virpil' });
 });
 
+test('identical T.16000M products require an explicit game slot until their hands are identified', () => {
+  const product = 'T.16000M {B10A044F-0000-0000-0000-504944564944}';
+  const left = ctrl('left', 'button1', { family: 'thrustmaster' });
+  const right = { ...left, device: 'right', id: 'right:button1' };
+  const snapshot = profile([], [...devices, ...[3, 5].map(slot => ({ slot, device: 'unknown', product }))]);
+  const connected = ['second', 'first'].map(id => ({ id, name: 'T.16000M', vid: '044F', pid: 'B10A' }));
+  const route = (control, slots, data = snapshot) => target(control, { profile: data, slots, hardware: connected });
+  assert.ok(route(left).needsSlot);
+  assert.ok(route(right).needsSlot);
+  assert.ok(route(left, { left: 2 }).needsSlot);
+  assert.ok(route(left, { left: 5, right: 5 }).needsSlot);
+  const selected = route(left, { left: 5 });
+  assert.deepEqual(selected.deviceRecord, { slot: 5, device: 'left', product });
+  const working = applyDraft(snapshot, stageEdit([], previewEdit({ profile: snapshot, action, target: selected })));
+  assert.equal(route(left, {}, working).slot, 5);
+  assert.ok(route(right, {}, working).needsSlot);
+  assert.ok(route(right, { right: 5 }, working).needsSlot);
+  assert.equal(route(right, { right: 3 }, working).slot, 3);
+  assert.deepEqual(route(left, { left: 7 }, profile([], [])).deviceRecord,
+    { slot: 7, device: 'left', product: '', family: 'thrustmaster' });
+});
+
 test('a Falcon pedal edit uses a separate slot and captures only an eligible toe axis', () => {
   const record = { slot: 3, device: 'pedals', product: 'VPC R1-FALCON Pedals' };
   const toe = ctrl('pedals', 'left-toe', { family: 'virpil', group: 'left-toe', kind: 'axis', otherToeInput: 'y' });

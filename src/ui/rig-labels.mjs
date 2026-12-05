@@ -122,6 +122,25 @@ function describe(control, count, context, selected, editedIds, compact = false)
 const stickHats = new Set(['a3', 'a4', 'c1', 'pov']);
 const povAxes = { rotx: 'horizontal', roty: 'vertical' };
 
+function gripAxisSlot(entry) {
+  // A single axis can steer a ship and drive a ground vehicle. Give both
+  // movement contexts a line before counting camera and spectator bindings.
+  const movement = new Map();
+  for (const action of entry.actions) {
+    if ((action.contextId === 'spaceship_movement' || action.contextId === 'vehicle_driver') && !movement.has(action.contextId)) {
+      movement.set(action.contextId, action);
+    }
+  }
+  const shown = movement.size ? [...movement.values()] : entry.actions.slice(0, 1);
+  const lines = shown.map(action => {
+    const name = compactAction(action);
+    if (shown.length === 1) return name;
+    return (action.contextId === 'vehicle_driver' ? 'Ground · ' : 'Flight · ') + name;
+  });
+  return { ...entry, direction: entry.key.toUpperCase(), compactName: lines.join('\n'),
+    extraCount: entry.actions.length - shown.length };
+}
+
 function firstAssigned(controls, context) {
   const candidates = controls.filter(control => control.rows.length);
   if (context !== 'flying') return candidates[0];
@@ -163,12 +182,15 @@ export function rigLabels(sheet, focus, selected, { reference = false, context =
     const title = group === 'pov' ? 'A1 POV / ministick' : expandable || controls.length > 1 ? firstLabel.split(' · ')[0] : firstLabel;
     const groupEntries = controls.map(control => describe(control, controls.length, context, selected, editedIds, compact));
     const item = groupEntries.find(entry => entry.key === representative.key);
+    const motion = compact && group === 'motion' && (device === 'left' || device === 'right');
+    const axisSlots = motion && groupEntries.filter(entry => entry.actions.length || entry.active || entry.edited).map(gripAxisSlot);
     // A1's digital POV and analogue ministick share one physical cap. Show all
     // its directions and any bound axes; the detailed popup lists both modes.
     const hatSlots = expandable && groupEntries.filter(entry => entry.direction && (group !== 'pov' || !povAxes[entry.key] || entry.actions.length));
     return { ...item, device, group, groupTitle: title, groupEntries,
-      ...(compact ? { compact: true, compactName: expandable ? title : item.compactName || 'Unassigned' } : {}),
+      ...(compact ? { compact: true, compactName: expandable || motion ? title : item.compactName || 'Unassigned' } : {}),
       ...(expandable ? { hatSlots, editSlots: editing } : {}),
+      ...(motion ? { axisSlots, editSlots: editing } : {}),
       deviceTitle: focus === 'all' ? unitNames[device] : '', reference,
       referenceSide: reference && focus === 'all' ? referenceRail(device, group, placement) : undefined,
       dimmed: Boolean(editing && !reference && !compact && current && current.device === focus && !chosen) };

@@ -1,5 +1,20 @@
 export const falconPedalName = 'VPC R1-FALCON Pedals';
 
+export function isStickFamily(family) {
+  return ['vkb', 'virpil', 'thrustmaster'].includes(family);
+}
+
+export function isT16000m(device) {
+  const product = typeof device === 'string' ? device : device?.product || device?.name || '';
+  const guid = product.match(/\{([\da-f]{4})([\da-f]{4})-/i);
+  const vid = (device?.vid || guid?.[2] || '').toLowerCase();
+  const pid = (device?.pid || guid?.[1] || '').toLowerCase();
+  if (vid && vid !== '044f') return false;
+  if (pid) return vid === '044f' && pid === 'b10a';
+  const name = product.split('{')[0].trim();
+  return /^(?:Thrustmaster\s+)?T\.?16000M(?:\s+FCS)?(?:\s+(?:left|right|[lr]h?))?$/i.test(name);
+}
+
 export function isFalconPedals(device) {
   const product = typeof device === 'string' ? device : device?.product || device?.name || '';
   const guid = product.match(/\{([\da-f]{4})([\da-f]{4})-/i);
@@ -17,6 +32,7 @@ export function stickFamily(device) {
   const product = typeof device === 'string' ? device : device?.product || device?.name || '';
   const name = product.split('{')[0];
   const vid = (typeof device === 'object' && device?.vid || product.match(/\{[\da-f]{4}([\da-f]{4})-/i)?.[1] || '').toLowerCase();
+  if (isT16000m(device)) return 'thrustmaster';
   if (isFalconPedals(device) || /\b(?:pedals?|rudder)\b/i.test(name)) return null;
   if (vid === '231d' || (!vid && /vkb/i.test(name))) return 'vkb';
   if (vid === '3344' || (!vid && /\b(?:vpc|virpil)\b/i.test(name))) {
@@ -30,6 +46,7 @@ export function stickFamily(device) {
 
 export function stickHand(device) {
   if (!stickFamily(device)) return 'unknown';
+  if ((device?.confirmedHand === 'left' || device?.confirmedHand === 'right') && isT16000m(device)) return device.confirmedHand;
   const name = (typeof device === 'string' ? device : device?.product || device?.name || '').split('{')[0];
   const left = /\b(?:l|lh|left)\b/i.test(name);
   const right = /\b(?:r|rh|right)\b/i.test(name);

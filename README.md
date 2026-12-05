@@ -2,11 +2,17 @@
 
 Configure your flight controls in 3D and apply your bindings to Star Citizen. HOTAS Uplink reads your active game profile, shows each assignment on the physical control, and lets you save, apply and restore layouts.
 
-**[Download the Windows app (.zip) · v0.5.4](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.5.4/HOTAS-Uplink-0.5.4-win32-x64.zip)**
+**[Download HOTAS Uplink 0.6.0 for Windows (.zip)](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.6.0/HOTAS-Uplink-0.6.0-win32-x64.zip)**
 
 Extract the ZIP and open **HOTAS Uplink.exe**. GitHub’s green **Code → Download ZIP** gives you the source code if you want to inspect or build it yourself.
 
-This guide covers the **VKB Gladiator EVO right stick and left Omni-Throttle** with optional **GNX SEM**, and the **VIRPIL VPC Constellation ALPHA Prime pair** on MT-50CM3 bases with optional **R1-FALCON pedals**. The Windows ZIP for this build includes all six finished models and a HOTAS Uplink starter layout for each stick pair. The screenshot shows the VKB setup with example bindings.
+Choose from three controller setups in the app. Each includes a starter layout you can explore before connecting the sticks.
+
+- **Thrustmaster T.16000M FCS Space Sim Duo** (new in 0.6.0)
+- **VKB Gladiator EVO right stick and left Omni-Throttle**, with optional GNX SEM
+- **VIRPIL VPC Constellation ALPHA Prime pair** on MT-50CM3 bases, with optional R1-FALCON pedals
+
+The screenshot shows the VKB setup with example bindings.
 
 ![Desk view showing an example two-stick layout, the SEM module, and labels attached to their controls](docs/desk-view.png)
 
@@ -18,21 +24,27 @@ Starting with **0.5.4**, open **Settings → App updates → Check for updates**
 
 For mouse-only editing with software graphics, open **HOTAS Uplink - Compatibility.cmd** in the same folder. This mode skips the Windows joystick reader. You can select controls, search actions and save layouts. Close the app before switching launch modes. From source, use `npm start -- --compatibility-mode`.
 
-On first launch, choose your stick pair. **Automatic for these controllers** reads your active Star Citizen profile, including inherited joystick assignments. If it finds bindings it can label on the selected sticks, you see your own setup. Otherwise it chooses a starting layout for the pair.
+On first launch, choose your stick pair. Uplink checks the RSI Launcher’s recent LIVE launches to find your installation. **Automatic for these controllers** reads your active Star Citizen profile, including inherited joystick assignments. If it finds bindings it can label on the selected sticks, you see your own setup. Otherwise it chooses a starting layout for the pair.
 
 | Selected sticks | Starting layout when your active profile has no mapped controls on those sticks |
 | --- | --- |
 | VKB Gladiator EVO / Omni-Throttle | The installed **VKB Gladiator NXT Premium Dual** game preset. If unavailable, the viewer uses the bundled VKB starter. |
 | VIRPIL ALPHA Prime | The bundled VIRPIL starter. Star Citizen LIVE build 4.10.201.48085 has no factory layout for this pair. |
+| Thrustmaster T.16000M FCS Space Sim Duo | The installed **Thrustmaster T.16000M Dual** preset. The bundled Duo flight starter is available offline. |
 
-The top bar identifies the layout you are viewing. HOTAS Uplink starters are example flight bindings created by DeltaWerks. You can explore both pairs before you plug in a controller or install the game. To see your own bindings for a nonstandard installation, click **Choose LIVE folder…** and select the folder containing `Data.p4k`.
+The top bar identifies the layout you are viewing. HOTAS Uplink starters are example flight bindings created by DeltaWerks. You can explore all three pairs before you plug in a controller or install the game. To see your own bindings for a nonstandard installation, click **Choose LIVE folder…** and select the folder containing `Data.p4k`.
+
+For the T.16000M Duo, set each stick’s underside switch to the hand that uses it. If your game profile lists two sticks with the same name, choose **Identify sticks…** and match each hand to its joystick number in Star Citizen. For live highlighting, choose **Identify left stick** and press its trigger, then repeat on the right. Choose **Save stick assignments**. You can revisit this under **Settings → Thrustmaster sticks**.
 
 Click the layout name in the top bar to choose **Active game profile**, **New blank layout**, a saved XML, a game preset, or a HOTAS Uplink starter. Choosing **Active game profile** explicitly shows what Star Citizen saved, even for a pair without assignments. Each controller setup remembers your choice. Select **Automatic for these controllers** to return to automatic selection. Opening a layout only previews its bindings.
+
+If the bindings look unfamiliar, open **Profile details** to see which installation and layout Uplink is reading. Choose **View active game profile** to return from a preset or export, or **Choose LIVE folder…** to point Uplink at the installation you fly.
 
 - Switch setups with **Controllers** in the top bar. In **Desk view**, **Left** and **Right** focus the view on one stick.
 - The VIRPIL button numbers follow the left and right **VPC ALPHA Prime** grip diagrams. A custom firmware configuration can report different numbers. Use **Input monitor** to check them.
 - The VIRPIL starter shows the **R1-FALCON pedals** on first view. Sliding the pedals controls ship **Roll**. For ground vehicles, the starter suggests **Drive backward** on the left footplate and **Drive forward** on the right. Connect the pedals and identify each footplate under **Settings → Toe brake axes** to include its binding when you save. You can switch the pedals **Off** for a sticks-only starter. Uplink remembers your choice.
 - The viewer opens in **Quick view** on first launch. Each short action label stays pinned beside its control as you rotate the model. Click a label to see its directions, gestures and game contexts. Choose **Edit** beside an input to change it.
+- The grip label shows each bound stick axis at normal zoom. When the same axis controls both ship and ground movement, it shows the **Flight** and **Ground** assignments together. Click the axis for its other contexts.
 - Point at a control and scroll to zoom there. Hat switches show their hardware names in the desk overview. As you zoom in, the visible five-way hats unfold together. Zoom closer for the eight-way POV hats. On either VIRPIL grip, the ministick, side rocker, thumb hat, and scroll wheel also show each input, including unassigned ones. Click an input to inspect or edit its binding, or zoom out to fold the groups.
 - Use the **Quick view** switch to change views. The app remembers your choice the next time it opens. With Quick view off, press or select a control in **All** to see its assignments. **Locate on controller** turns the camera to the selected control.
 - **Reference sheet** gives the annotated controller models the full window. Rotate the models or scroll either column of labels. **Flying first** puts cockpit actions at the top of shared controls. **All contexts** uses the profile order. You can open the sheet during an edit and choose **Back to editing** to resume your draft.

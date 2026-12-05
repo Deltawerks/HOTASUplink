@@ -146,6 +146,15 @@ button i {
   color: var(--blue-2);
   font-weight: 400;
 }
+.wordmark-byline {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+}
+.wordmark-game {
+  color: var(--muted);
+  font: 500 var(--type-meta)/1 var(--body);
+}
 .wordmark-tool {
   color: #fff;
   font-size: clamp(18px, 1.45vw, 22px);

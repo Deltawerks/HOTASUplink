@@ -7,7 +7,7 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-// DirectInput8W for supported flight controller vendors.
+// DirectInput8W for supported flight controllers.
 // DISCL_BACKGROUND | DISCL_NONEXCLUSIVE lets a game use the sticks concurrently.
 internal static class DirectInput
 {
@@ -355,14 +355,22 @@ internal static class Reader
     internal static void Emit(object value) { Console.WriteLine(Json.Serialize(value)); }
     private static void Listening() { Emit(new { type = "status", level = "info", message = "Listening for flight controls in the background." }); }
 
+    internal static bool SupportsProduct(Guid productGuid)
+    {
+        byte[] bytes = productGuid.ToByteArray();
+        ushort vendor = BitConverter.ToUInt16(bytes, 0);
+        ushort product = BitConverter.ToUInt16(bytes, 2);
+        return vendor == 0x231d || vendor == 0x3344 ||
+            (vendor == 0x044f && product == 0xb10a); // Thrustmaster T.16000M
+    }
+
     private static List<DirectInput.DeviceInfo> ListConnected(IntPtr input)
     {
         var connected = new List<DirectInput.DeviceInfo>();
         DirectInput.Check(DirectInput.Method<DirectInput.ListDevices>(input, DirectInput.EnumDevices)(
             input, 4, delegate(IntPtr desc, IntPtr context) {
                 var info = (DirectInput.DeviceInfo)Marshal.PtrToStructure(desc, typeof(DirectInput.DeviceInfo));
-                ushort vendor = BitConverter.ToUInt16(info.Product.ToByteArray(), 0);
-                if (vendor == 0x231d || vendor == 0x3344) connected.Add(info);
+                if (SupportsProduct(info.Product)) connected.Add(info);
                 return 1;
             }, IntPtr.Zero, 1), "Enumerate connected game controllers");
         return connected;

@@ -142,7 +142,7 @@ export function resolveTarget({ control, profile, hardware = [], slots = {}, cap
   evidence.push((hasChoice ? 'Selected' : 'Saved') + ' game slot · js' + slot + '_' + input + '.');
   const product = recorded?.product || reported?.name || '';
   return { ...result, ok: true, host, slot, input, assignedRows: control.rows || [], reason: evidence.join(' '),
-    deviceRecord: hands.has(host) ? { slot, device: host, product, ...(!product && family === 'virpil' ? { family } : {}) } : null };
+    deviceRecord: hands.has(host) ? { slot, device: host, product, ...(!product && family !== 'vkb' ? { family } : {}) } : null };
 }
 
 const taps = row => Number(row?.multiTap) || 1;
@@ -264,7 +264,10 @@ export function saveEdits(edits) {
 /** Only declare edited slots to the writer. It preserves the source options,
  * including unknown or out-of-range slots that are outside the user's change. */
 export function draftDevices(profile, edits) {
-  const devices = new Map();
+  // Keep both manually identified hands when saving a named Duo profile,
+  // including the hand whose bindings didn't need an edit.
+  const devices = new Map((profile?.devices || []).filter(d => d.confirmedDuoSlot && validSlot(d.slot))
+    .map(d => [d.slot, { slot: d.slot, device: d.device, product: d.product, family: 'thrustmaster' }]));
   for (const edit of edits) {
     const record = edit.ui?.deviceRecord;
     if (!record) continue;

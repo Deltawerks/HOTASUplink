@@ -1,6 +1,6 @@
 'use strict';
 
-const { stickHand, isFalconPedals } = require('../rig/device-identity.mjs');
+const { stickHand, stickFamily, isFalconPedals, isT16000m } = require('../rig/device-identity.mjs');
 
 // A game slot is an ordinal. Only a nonempty product record unique in both files
 // identifies a joystick across a reorder; a hand label or the same slot alone cannot.
@@ -122,6 +122,17 @@ function compareJoysticks(expected, active, expectedProfile, activeProfile, sele
   // Use that same verified route when the active product record is unique.
   for (const [savedSlot, activeSlot] of selected?.routes || []) {
     const saved = expected.devices.get(savedSlot);
+    const actual = active.devices.get(activeSlot);
+    if (stickFamily(saved) === 'thrustmaster' && isT16000m(actual) &&
+        ['left', 'right'].includes(saved.device) && actual.device === saved.device) {
+      // The pilot or the file identified both hands. The two factory product GUIDs are identical.
+      const handKey = 't16000m:' + saved.device;
+      for (const [index, slot] of [[expectIds, savedSlot], [activeIds, activeSlot]]) {
+        index.bySlot.set(slot, handKey);
+        index.counts.set(handKey, 1);
+      }
+      continue;
+    }
     const key = activeIds.bySlot.get(activeSlot);
     if (saved && !saved.product && key && activeIds.counts.get(key) === 1) {
       expectIds.bySlot.set(savedSlot, key);

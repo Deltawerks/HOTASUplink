@@ -5,6 +5,7 @@ const test = require('node:test');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const gameArchive = require('./archive.cjs');
 const { loadProfile, listSources, saveLayout, namedLayoutRevision, listActions, verifyLayout, applyNextLaunch } = require('./profile.cjs');
 const { getActiveFileState, restoreActiveFile } = require('./active-files.cjs');
 const { readXml } = require('./xml.cjs');
@@ -115,7 +116,7 @@ test('no active layout starts blank and an export supplies its own device identi
   </ActionMaps>`;
   const filename = await put('user/client/0/Controls/Mappings/layout_old_exported.xml', exportXml);
   const entries = await listSources(livePath);
-  assert.deepEqual(entries.map(e => e.path), [filename, 'starter:vkb', 'starter:virpil']);
+  assert.deepEqual(entries.map(e => e.path), [filename, 'starter:vkb', 'starter:virpil', 'starter:t16000m-duo']);
   const snapshot = await loadProfile({ livePath, profilePath: filename });
   assert.equal(snapshot.source.kind, 'export');
   assert.equal(snapshot.source.missing, undefined);
@@ -123,6 +124,73 @@ test('no active layout starts blank and an export supplies its own device identi
   assert.equal(snapshot.bindings.find(b => b.input === 'button4').device, 'unknown');
   assert.ok(snapshot.diagnostics.some(line => line.includes('Named export')));
   assert.ok(snapshot.diagnostics.some(line => line.includes('Unidentified')));
+});
+
+test('installed T.16000M presets identify their factory stick roles without assuming personal slot order', async t => {
+  const { livePath, put } = await fixture(t);
+  const archivePath = await put('Data.p4k', '');
+  const product = 'T.16000M {B10A044F-0000-0000-0000-504944564944}';
+  const device = slot => '<options type="joystick" instance="' + slot + '" Product="' + product + '"/>';
+  const right = '<ActionMaps>' + device(1) + '</ActionMaps>';
+  const dual = '<ActionMaps>' + device(1) + device(2) +
+    '<actionmap name="flight"><action name="strafe"><rebind input="js2_rotz"/></action></actionmap></ActionMaps>';
+  const folder = 'data/libs/config/mappings/';
+  const installed = new Map([
+    [folder + 'layout_t16000m_right.xml', Buffer.from(right)],
+    [folder + 'layout_t16000m_dual.xml', Buffer.from(dual)],
+    [folder + 'layout_t16000m_twcs.xml', Buffer.from('<ActionMaps/>')]
+  ]);
+  t.mock.method(gameArchive, 'readGameAssets', async (archive, names) => {
+    assert.equal(archive, archivePath);
+    return new Map(names.filter(name => installed.has(name)).map(name => [name, installed.get(name)]));
+  });
+  const presets = (await listSources(livePath)).filter(source => source.kind === 'builtin' && source.manufacturer === 'Thrustmaster');
+  assert.deepEqual(presets.map(source => source.path), ['builtin:t16000m-right', 'builtin:t16000m-dual']);
+  const single = await loadProfile({ livePath, profilePath: 'builtin:t16000m-right' });
+  assert.deepEqual(single.devices.map(d => [d.slot, d.device]), [[1, 'right']]);
+  const pair = await loadProfile({ livePath, profilePath: 'builtin:t16000m-dual' });
+  assert.deepEqual(pair.devices.map(d => [d.slot, d.device]), [[1, 'right'], [2, 'left']]);
+  assert.equal(pair.bindings.find(b => b.input === 'rotz').device, 'left');
+  await put('user/client/0/Profiles/default/actionmaps.xml', dual);
+  const active = await loadProfile({ livePath });
+  assert.deepEqual(active.devices.map(d => d.device), ['unknown', 'unknown']);
+});
+
+test('identical T.16000M sticks can be saved, applied and verified on separately confirmed slots', async t => {
+  const { livePath, put } = await fixture(t);
+  const { duoSignature, pairDuoProfile } = await import('../rig/t16000m-routing.mjs');
+  const { draftDevices } = await import('../ui/edit-draft.mjs');
+  const product = 'T.16000M {B10A044F-0000-0000-0000-504944564944}';
+  const slot = n => '<options type="joystick" instance="' + n + '" Product="' + product + '"/>';
+  const xml = (left, right, button) => '<ActionMaps version="1">' + slot(left) + slot(right) +
+    '<actionmap name="flight"><action name="landing"><rebind input="js' + left + '_button' + button +
+    '"/></action><action name="pitch"><rebind input="js' + right + '_y"/></action></actionmap></ActionMaps>';
+  const before = xml(4, 1, 2);
+  const active = await put('user/client/0/Profiles/default/actionmaps.xml', before);
+  const file = await put('user/client/0/Controls/Mappings/layout_duo_exported.xml', xml(1, 3, 6));
+  const source = await loadProfile({ livePath, profilePath: file });
+  const current = await loadProfile({ livePath });
+  const sourceHands = { signature: duoSignature(source.devices), left: 1, right: 3 };
+  const activeHands = { signature: duoSignature(current.devices), left: 4, right: 1 };
+  const scope = { family: 'thrustmaster', pedals: false, sourceHands, activeHands };
+  const request = { livePath, profilePath: file, expectedRevision: source.source.revision, expectedActiveRevision: current.source.revision, scope };
+  const closed = async () => {};
+  for (const invalid of [{ ...scope, sourceHands: null }, { ...scope, activeHands: { ...activeHands, left: 1 } }]) {
+    assert.equal((await verifyLayout({ ...request, scope: invalid })).status, 'inconclusive');
+    await assert.rejects(applyNextLaunch({ ...request, scope: invalid }, closed), /identify sticks/i);
+    assert.equal(await fs.readFile(active, 'utf8'), before);
+  }
+  const confirmed = pairDuoProfile(source, sourceHands);
+  const copy = await saveLayout({ livePath, profilePath: file, name: 'Duo with hands',
+    devices: draftDevices(confirmed, []), edits: [{ context: 'flight', action: 'multiple', slot: 1, device: 'left', input: 'button7' }] });
+  const reopened = await loadProfile({ livePath, profilePath: copy.path });
+  assert.deepEqual(reopened.devices.map(d => [d.slot, d.device]), [[1,'left'], [3,'right']]);
+  assert.equal((await verifyLayout(request)).status, 'different');
+  await applyNextLaunch(request, closed);
+  const after = await fs.readFile(active, 'utf8');
+  assert.match(after, /js4_button6/);
+  assert.match(after, /js1_y/);
+  assert.equal((await verifyLayout(request)).status, 'match');
 });
 
 test('a transient archive read failure recovers on request and successful reads stay cached', async t => {
@@ -434,6 +502,36 @@ test('offline VIRPIL edits retain their family on save, reopen, copy and next-la
     expectedActiveRevision:previous.source.revision }, async () => {});
   const text = await fs.readFile(active, 'utf8');
   for (const key of ['js1_button4', 'js2_button7', 'js3_button4']) assert.ok(text.includes(key));
+});
+
+test('a saved T.16000M hand survives offline and a matching product, and ignores stale family tags', async t => {
+  const { livePath, put } = await fixture(t);
+  const device = { slot: 1, device: 'left', family: 'thrustmaster', product: '' };
+  const saved = await saveLayout({ livePath, blank: true, name: 'Left stick', devices: [device],
+    edits: [{ context: 'flight', action: 'landing', slot: 1, device: 'left', input: 'button7' }] });
+  const copy = await saveLayout({ livePath, profilePath: saved.path, name: 'Left copy' });
+  const loaded = await loadProfile({ livePath, profilePath: copy.path });
+  assert.deepEqual(loaded.devices, [device]);
+  assert.equal(loaded.bindings.find(b => b.input === 'button7').device, 'left');
+
+  function option(slot, product, hint) {
+    return '<options type="joystick" instance="' + slot + '" Product="' + product +
+      '"><!-- HOTAS UPLINK HOST v1 ' + slot + ' ' + hint + ' --></options>';
+  }
+  await put('user/client/0/Profiles/default/actionmaps.xml', '<ActionMaps>' +
+    option(1, 'T.16000M', 'left thrustmaster') +
+    option(2, 'VPC WarBRD', 'left thrustmaster') +
+    option(3, 'T.16000M', 'right virpil') +
+    option(4, 'Generic joystick', 'right') + '</ActionMaps>');
+  const active = await loadProfile({ livePath });
+  assert.deepEqual(active.devices.map(d => d.device), ['left', 'unknown', 'unknown', 'right']);
+  const corrected = await saveLayout({ livePath, name: 'Confirmed slot', devices: [
+    { slot: 2, device: 'right', family: 'virpil', product: 'VPC WarBRD' }
+  ] });
+  const markers = (await fs.readFile(corrected.path, 'utf8')).match(/<!-- HOTAS UPLINK HOST v1 2 [^>]+-->/g);
+  assert.deepEqual(markers, ['<!-- HOTAS UPLINK HOST v1 2 right virpil -->']);
+  const reopened = await loadProfile({ livePath, profilePath: corrected.path });
+  assert.equal(reopened.devices.find(d => d.slot === 2).device, 'right');
 });
 
 test('a full draft registry passes through unknown products and legacy slots while validating new declarations', async t => {

@@ -143,11 +143,11 @@ export function createCompactLabels(host, edit, devices) {
       kept.add(id);
       let row = rows.get(id);
       if (!row) {
-        const hat = Boolean(item.hatSlots);
-        const chip = node(hat ? 'div' : 'button', hat ? 'rig-compact-chip rig-hat-group' : 'rig-compact-chip');
+        const hasSlots = Boolean(item.hatSlots || item.axisSlots);
+        const chip = node(hasSlots ? 'div' : 'button', hasSlots ? 'rig-compact-chip rig-hat-group' : 'rig-compact-chip');
         chip.hidden = true;
         chip.dataset.rigDevice = item.device; chip.dataset.rigGroup = item.group;
-        const summary = hat ? node('button', 'rig-hat-summary') : null;
+        const summary = hasSlots ? node('button', 'rig-hat-summary') : null;
         const button = summary || chip;
         button.type = 'button';
         button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-expanded', 'false');
@@ -155,7 +155,7 @@ export function createCompactLabels(host, edit, devices) {
         const count = node('small', 'rig-compact-count');
         const directions = node('span', 'rig-compact-directions');
         button.append(text, count);
-        if (hat) { chip.setAttribute('role', 'group'); chip.append(summary); }
+        if (hasSlots) { chip.setAttribute('role', 'group'); chip.append(summary); }
         chip.append(directions); overlay.append(chip);
         const line = document.createElementNS(svgNS, 'path'); lines.append(line);
         row = { chip, summary, text, count, directions, line, item, sizes: {} }; rows.set(id, row);
@@ -175,24 +175,25 @@ export function createCompactLabels(host, edit, devices) {
         row.text.textContent = text; row.count.textContent = extra; row.count.hidden = !extra;
         row.sizes = {};
       }
-      const entries = row.summary
+      const entries = item.axisSlots || (row.summary
         ? [...item.hatSlots].sort((a, b) => pairedDirections.indexOf(a.direction) - pairedDirections.indexOf(b.direction))
-        : item.groupEntries.filter(entry => entry.actions?.length);
+        : item.groupEntries.filter(entry => entry.actions?.length));
       const directional = Boolean(row.summary) || (entries.length > 1 && entries.length <= 5 && entries.every(entry => directionSymbols[entry.direction]));
-      const directionText = directional ? entries.map(entry => [entry.direction, entry.compactName || entry.text, entry.actions.length, entry.key, entry.label]) : [];
+      const directionText = directional ? entries.map(entry => [entry.direction, entry.compactName || entry.text,
+        entry.actions.length, entry.key, entry.label, entry.extraCount ?? Math.max(0, entry.actions.length - 1)]) : [];
       const signature = JSON.stringify([directionText, item.editSlots]);
       if (row.signature !== signature) {
         row.signature = signature; row.sizes = {}; row.directional = directional;
         const focusKey = row.chip.contains(document.activeElement) ? document.activeElement.dataset.rigKey : null;
         const twoPresses = entries.some(entry => entry.direction === 'second-press');
-        row.directions.replaceChildren(...directionText.map(([direction, name, count, key, label]) => {
+        row.directions.replaceChildren(...directionText.map(([direction, name, count, key, label, extraCount]) => {
           const line = node(row.summary ? 'button' : 'span', row.summary ? 'rig-compact-direction rig-hat-slot' : 'rig-compact-direction');
           const stagedPress = twoPresses && (direction === 'press' || direction === 'second-press');
           const glyph = node('b', stagedPress ? 'rig-press-stage' : '',
             stagedPress && direction === 'press' ? 'Press 1' : directionSymbols[direction] || direction);
           glyph.setAttribute('aria-hidden', 'true');
           line.append(glyph, node('span', '', name));
-          if (count > 1) line.append(node('small', 'rig-compact-count', '+' + (count - 1)));
+          if (extraCount) line.append(node('small', 'rig-compact-count', '+' + extraCount));
           line.title = label + ' · ' + name;
           if (row.summary) {
             line.type = 'button';
@@ -312,7 +313,7 @@ export function createCompactLabels(host, edit, devices) {
       }
       row.depth = point.z; row.unit = target.parent; row.marker = target;
       if (row.summary) {
-        const detailed = row.item.group === 'pov' ? closeHatDirections : showHatDirections;
+        const detailed = Boolean(row.item.axisSlots) || (row.item.group === 'pov' ? closeHatDirections : showHatDirections);
         if (row.showDirections !== detailed) {
           // Each size has its own pin. Give enlarged neighbors room once,
           // and restore the exact overview placement when they fold.

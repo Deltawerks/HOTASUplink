@@ -178,6 +178,10 @@
 }
 .rig-hat-slot, .rig-hat-motion-slot { min-height: 1.65em; padding: 1px 5px; border-color: #536c7c; }
 .rig-hat-slot b, .rig-hat-motion-slot b { color: #9ce7f3; }
+.rig-hat-group[data-rig-group="motion"].rig-compact-directional .rig-compact-directions { grid-template-columns: minmax(0, 1fr); }
+.rig-hat-group[data-rig-group="motion"] .rig-compact-directions::before { display: none; }
+.rig-hat-group[data-rig-group="motion"] .rig-hat-slot b { width: auto; min-width: 1em; }
+.rig-hat-group[data-rig-group="motion"] .rig-hat-slot > span { white-space: pre-line; }
 .rig-compact-direction .rig-press-stage { width: auto; font-family: inherit; }
 :is(.rig-compact-directions, .rig-hat-motion-grid):not(:has(> [data-direction="second-press"])) > [data-direction="press"] { grid-column: 1 / -1; justify-content: center; }
 .rig-hat-empty { color: #aabaca; }

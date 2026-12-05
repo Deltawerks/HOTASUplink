@@ -1,6 +1,7 @@
 // The packager and desktop process also use this list, without loading the 3D renderer.
 export const defaultRigId = 'vkb-gladiator-evo-omni';
 export const virpilAlphaId = 'virpil-constellation-alpha';
+export const t16000mDuoId = 't16000m-duo';
 export const modelAssetsByRig = {
   [defaultRigId]: {
     left: new URL('../../assets/rig/left.glb', import.meta.url).href,
@@ -11,5 +12,9 @@ export const modelAssetsByRig = {
     left: new URL('../../assets/rig/virpil-alpha-prime-left.glb', import.meta.url).href,
     right: new URL('../../assets/rig/virpil-alpha-prime-right.glb', import.meta.url).href,
     pedals: new URL('../../assets/rig/virpil-r1-falcon-pedals.glb', import.meta.url).href,
+  },
+  [t16000mDuoId]: {
+    left: new URL('../../assets/rig/t16000m-fcs-left.glb', import.meta.url).href,
+    right: new URL('../../assets/rig/t16000m-fcs-right.glb', import.meta.url).href,
   },
 };

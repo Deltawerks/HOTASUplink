@@ -3,6 +3,7 @@ import { controlsByDevice } from './controls.js';
 import { createSchematic } from './schematic.js';
 import { defaultRigId, modelAssetsByRig } from './model-assets.mjs';
 import { virpilAlpha } from './virpil-alpha.mjs';
+import { t16000mDuo } from './t16000m-duo.mjs';
 
 // Device IDs connect the model, its control inventory, and the inputs on the sheet.
 export const defaultRig = {
@@ -50,7 +51,7 @@ export const defaultRig = {
   },
 };
 
-export const rigProfiles = [defaultRig, virpilAlpha];
+export const rigProfiles = [defaultRig, virpilAlpha, t16000mDuo];
 
 export function rigForId(id) {
   return rigProfiles.find(rig => rig.id === id) || defaultRig;

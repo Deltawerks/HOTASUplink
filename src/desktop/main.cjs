@@ -2,11 +2,12 @@ const { app, BrowserWindow, dialog, ipcMain, net, protocol } = require('electron
 const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
-const { loadProfile, listSources, listActions, namedLayoutRevision, saveLayout, verifyLayout, applyNextLaunch } = require('../game/profile.cjs');
-const { falconStarterId } = require('../rig/falcon-starter.mjs');
+const { loadProfile, listSources, listActions, namedLayoutRevision, saveLayout, verifyLayout, applyNextLaunch, isGamePreset } = require('../game/profile.cjs');
+const { starters } = require('../game/starter-layouts.cjs');
 const { getActiveFileState, restoreActiveFile } = require('../game/active-files.cjs');
 const { startInput } = require('../input');
 const { createUpdater } = require('./auto-update.cjs');
+const { resolveLivePath } = require('./game-install.cjs');
 const { pruneInstalled } = require('./update-store.cjs');
 
 const root = path.resolve(__dirname, '../..');
@@ -105,19 +106,6 @@ function serveAssets(request) {
   return net.fetch(pathToFileURL(path.join(root, relative)).href);
 }
 
-function getLivePath() {
-  if (process.env.HOTAS_UPLINK_LIVE) return path.resolve(process.env.HOTAS_UPLINK_LIVE);
-  try {
-    const selected = JSON.parse(
-      fs.readFileSync(path.join(app.getPath('userData'), 'installation.json'), 'utf8'),
-    );
-    if (typeof selected.path === 'string') return selected.path;
-  } catch {
-    /* Use the usual installation on first launch. */
-  }
-  return defaultLive;
-}
-
 async function listLayouts() {
   const sources = await listSources(livePath);
   return sources
@@ -152,10 +140,9 @@ function sourceOptions(id) {
   if (typeof id !== 'string') throw new Error('Invalid layout source.');
   if (id === 'active') return { livePath };
   if (id === 'blank') return { livePath, blank: true };
-  if (id === 'starter:vkb' || id === 'starter:virpil' || id === falconStarterId) return { livePath, profilePath: id };
+  if (Object.hasOwn(starters, id)) return { livePath, profilePath: id };
   if (id.startsWith('builtin:')) {
-    const key = id.slice(8);
-    if (!['gnx', 'scg'].includes(key)) throw new Error('Unknown game preset.');
+    if (!isGamePreset(id)) throw new Error('Unknown game preset.');
     return { livePath, profilePath: id };
   }
   if (!id.startsWith('export:')) throw new Error('Unknown layout.');
@@ -251,7 +238,11 @@ async function openWindow() {
     id, Object.keys(assets).filter(device => fs.existsSync(fileURLToPath(assets[device]))),
   ]));
   protocol.handle(assetScheme, serveAssets);
-  livePath = getLivePath();
+  livePath = await resolveLivePath({
+    override: process.env.HOTAS_UPLINK_LIVE, defaultLive,
+    rememberedFile: path.join(app.getPath('userData'), 'installation.json'),
+    launcherLogs: path.join(app.getPath('appData'), 'rsilauncher', 'logs'),
+  });
   window = new BrowserWindow({
     title: appName,
     icon: path.join(root, 'assets/brand/app.ico'),

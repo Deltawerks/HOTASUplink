@@ -2,7 +2,7 @@
 
 const { readXml, serializeXml } = require('./xml.cjs');
 const { readSemHint, readPhysicalHint, physicalHintComment } = require('./export.cjs');
-const { stickFamily } = require('../rig/device-identity.mjs');
+const { isStickFamily, stickFamily } = require('../rig/device-identity.mjs');
 const { isJoystickBinding, occupied, defaultJoystickRows, effectiveJoystickRows, canonicalJoystickRows } = require('./joystick-bindings.cjs');
 
 const element = (tag, attrs = {}) => ({ tag, attrs, children: [] });
@@ -55,7 +55,8 @@ function indexProfile(profile) {
 }
 
 function routesFor(source, active, scope, presetProfile) {
-  if (scope != null && (!['vkb', 'virpil'].includes(scope.family) || typeof scope.pedals !== 'boolean')) {
+  if (scope != null && (!isStickFamily(scope.family) || typeof scope.pedals !== 'boolean' ||
+      (scope.pedals && scope.family === 'thrustmaster'))) {
     throw new Error('Choose a supported controller setup before applying or checking a layout.');
   }
   // An export may declare the connected pedals without assigning them. Applying
@@ -72,6 +73,9 @@ function routesFor(source, active, scope, presetProfile) {
   for (const saved of source.values()) {
     const pedals = saved.device === 'pedals';
     const family = stickFamily(saved);
+    if (scope?.family === 'thrustmaster' && family === scope.family && !hand(saved.device)) {
+      throw new Error('Open Settings → Identify sticks and assign the saved T.16000M joystick slots.');
+    }
     if (pedals) {
       if (!scope?.pedals || !assignedSlots.has(saved.slot)) continue;
     } else if (!hand(saved.device) || (scope && family !== scope.family)) continue;
@@ -81,6 +85,9 @@ function routesFor(source, active, scope, presetProfile) {
     const matches = exact?.length ? exact : (family || pedals) ? candidates : [];
     if (matches.length !== 1 || (!exact?.length && [...source.values()].filter(sameRole).length !== 1) || targetSlots.has(matches[0].slot)) {
       const name = pedals ? 'R1-FALCON pedals' : saved.device + ' stick';
+      if (scope?.family === 'thrustmaster' && [...active.values()].some(d => stickFamily(d) === family && !hand(d.device))) {
+        throw new Error('Could not uniquely match the ' + name + '. Choose its active game slot in Settings → Identify sticks.');
+      }
       throw new Error('Could not uniquely match the ' + name + ' to the active game profile.');
     }
     routes.set(saved.slot, matches[0].slot);
