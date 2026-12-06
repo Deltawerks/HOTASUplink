@@ -23,13 +23,13 @@ export function actionNames(control, context = 'all') {
 }
 
 export function canLocate(control) {
-  return ['left', 'right', 'sem', 'pedals'].includes(control.device)
+  return ['left', 'right', 'sem', 'pedals', 'apache'].includes(control.device)
     && !['unmapped', 'inactive'].includes(control.group);
 }
 
 function detailLabel(control, count) {
   if (control.device === 'pedals') return control.label;
-  const code = control.key.replace(/^button(\d+)$/, 'B$1').toUpperCase();
+  const code = (control.reportedInput || control.key).replace(/^button(\d+)$/, 'B$1').toUpperCase();
   const detail = control.label.split(' · ')[1] || '';
   const caption = detail.charAt(0).toUpperCase() + detail.slice(1);
   if (/^B\d+$/.test(code) && count > 1) return [caption, code].filter(Boolean).join(' · ');
@@ -169,7 +169,7 @@ export function rigLabels(sheet, focus, selected, { reference = false, context =
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(control);
   }
-  const unitNames = { left: 'Left', right: 'Right', sem: 'SEM', pedals: 'Pedals' };
+  const unitNames = { left: 'Left', right: 'Right', sem: 'SEM', pedals: 'Pedals', apache: 'MFD' };
   const visible = [...groups.values()].filter(controls => !compact || controls[0].device === 'pedals' ||
     controls.some(control => control.discoverable || control.rows.length || control === current));
   return visible.map(controls => {
@@ -198,7 +198,7 @@ export function rigLabels(sheet, focus, selected, { reference = false, context =
 }
 
 function referenceRail(device, group, placement) {
-  if (device === 'sem') return placement;
+  if (device === 'sem' || device === 'apache') return placement;
   if (device === 'pedals') return group === 'left-toe' ? 'left' : 'right';
   return device;
 }

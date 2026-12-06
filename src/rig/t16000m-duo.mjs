@@ -1,6 +1,7 @@
 import { modelAssetsByRig, t16000mDuoId } from './model-assets.mjs';
 import { createSchematic } from './schematic.js';
 import { t16000mControls } from './t16000m.mjs';
+import { apachePanel, apacheControls, apacheAnchors, apacheGroup } from './apache-box.mjs';
 
 // Local +Z faces the pilot. Each pair is a point on the mesh and the outward
 // normal at that point. Both exports have the same base, slider, and shaft.
@@ -28,8 +29,8 @@ const rightGripMarkers = {
   'pov-hat':     [[ .000,.931,-.137], [ .00,.85,.53]],
 };
 
-const anchors = { left: {}, right: {} };
-const surfaceNormals = { left: {}, right: {} };
+const anchors = { left: {}, right: {}, apache: apacheAnchors };
+const surfaceNormals = { left: {}, right: {}, apache: Object.fromEntries(Object.keys(apacheAnchors).map(key => [key, [0,1,0]])) };
 for (const hand of ['left', 'right']) {
   for (const [group, [point, normal]] of Object.entries(baseMarkers)) {
     anchors[hand][group] = point;
@@ -49,6 +50,13 @@ for (const [group, [point, normal]] of Object.entries(rightGripMarkers)) {
 
 function buildSchematic(hand, { append, housing, box, disk, control }) {
   const frame = 0x263747, grip = 0x354858, cap = 0x687887, orange = 0xcd792d;
+  if (hand === 'apache') {
+    append(box(1.82,.24,1.74).translate(0,-.11,-.075), frame);
+    for (const [label, kind] of apachePanel) {
+      control(apacheGroup(label), kind === 'dial' ? disk(.063,.08) : box(.13,.055,.13), .055, cap);
+    }
+    return;
+  }
   append(housing([[-.95,0,0,.68,.70],[-.82,0,0,.80,.81],[-.66,0,.01,.825,.80],
     [-.60,0,.01,.71,.69],[-.49,0,.04,.47,.49],[-.42,0,.05,.30,.31]]), frame);
   append(disk(.25,.035).translate(0,-.422,.053), orange);
@@ -78,9 +86,12 @@ function deviceSpec(hand) {
 export const t16000mDuo = {
   id: t16000mDuoId, family: 'thrustmaster', name: 'Thrustmaster T.16000M FCS Space Sim Duo',
   shortName: 'T.16000M FCS Duo', gamePreset: 'builtin:t16000m-dual', starterLayout: 'starter:t16000m-duo',
-  devices: { left: deviceSpec('left'), right: deviceSpec('right') },
-  controlsByDevice: t16000mControls, anchors, surfaceNormals,
-  deskPositions: () => ({ left: [-.99,0], right: [.99,0] }),
+  devices: { left: deviceSpec('left'), right: deviceSpec('right'),
+    apache: { name: 'Apache Button Box', focus: 'Box', prefix: 'MFD', model: modelAssetsByRig[t16000mDuoId].apache,
+      scale: .85, bounds: [[-.913,-.230,-.952],[.912,.230,.951]] } },
+  controlsByDevice: { ...t16000mControls, apache: apacheControls }, anchors, surfaceNormals,
+  deskPositions: placement => ({ left: [-.99,0], right: [.99,0],
+    ...(['left', 'right'].includes(placement) ? { apache: [placement === 'left' ? -2.70 : 2.70,.05] } : {}) }),
   markerFacing: (hand, group) => surfaceNormals[hand][group],
   createFallback: hand => createSchematic(hand, { anchors, surfaceNormals, build: buildSchematic }),
 };

@@ -1,5 +1,5 @@
 import { normalizeActivationMode } from './binding-gesture.mjs';
-import { falconPedalName, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
+import { falconPedalName, isApacheBox, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
 import { isPedalToeAxis } from './bindings.mjs';
 
 const hands = new Set(['left', 'right']);
@@ -59,6 +59,21 @@ export function resolveTarget({ control, profile, hardware = [], slots = {}, cap
   const fail = (reason, extra = {}) => ({ ...result, reason, ...extra });
   if (!control || control.group === 'inactive' || control.group === 'unmapped') return fail('Choose a configured physical control on the model.');
   const armed = capture?.controlId === (control.id || device + ':' + control.key) ? capture : null;
+  if (device === 'apache') {
+    const saved = profile?.devices || [];
+    const candidates = saved.filter(isApacheBox);
+    if (candidates.length > 1) return fail('This layout lists multiple MFD controllers. The Apache box needs a unique MFD entry.');
+    const slot = Number(slots.apache || (candidates.length === 1 ? candidates[0].slot : null));
+    const recorded = saved.find(d => d.slot === slot);
+    if (!validSlot(slot) || (candidates.length === 1 && candidates[0].slot !== slot) || (recorded && !isApacheBox(recorded)) ||
+        [slots.left, slots.right].some(stick => Number(stick) === slot)) {
+      return fail('Choose the separate game joystick slot for MFD.', { slotKey: 'apache', needsSlot: true });
+    }
+    const input = controlInput(control.reportedInput || control.key);
+    return { ...result, ok: true, host: 'apache', slotKey: 'apache', slot, input,
+      assignedRows: control.rows || [], reason: 'MFD · js' + slot + '_' + input + '.',
+      deviceRecord: { slot, device: 'apache', product: recorded?.product || 'MFD' } };
+  }
   if (device === 'pedals') return pedalTarget(result, control, profile, slots, armed);
   if (!hands.has(device) && device !== 'sem') return fail('Choose a configured physical control.');
   let input = controlInput(armed ? armed.raw : control.key);
@@ -109,6 +124,7 @@ export function resolveTarget({ control, profile, hardware = [], slots = {}, cap
     return fail(reason, { needsSlot: true, needsCapture: Boolean(control.needsCapture || host === 'sem') });
   }
   result.slot = slot;
+  if (Number(slots.apache) === slot) return fail('This slot belongs to MFD. Choose a separate stick slot.', { needsSlot: true });
   if (Number(slots.pedals) === slot) return fail('This slot is assigned to the pedals. Choose a separate slot for the stick.', { needsSlot: true });
   if (hands.has(host) && Number(slots[host === 'left' ? 'right' : 'left']) === slot) {
     return fail('The two sticks need different game joystick slots.', { needsSlot: true });
@@ -206,7 +222,7 @@ export function previewEdit({ profile, action, target, previous = null, mode = '
   if (!Number.isInteger(multiTap) || multiTap < 1 || (gesture?.multiTap != null && multiTap > 4) ||
       (requestedMode !== undefined && (typeof requestedMode !== 'string' || !/^\w{0,64}$/.test(requestedMode)))) return fail('The activation gesture is invalid.');
   const row = { ...(old || {}), action: action.action, context: action.context, label: action.label || old?.label || action.action,
-    contextLabel: action.contextLabel || old?.contextLabel || action.context, device: hands.has(target.host) || target.host === 'pedals' ? target.host : 'unknown',
+    contextLabel: action.contextLabel || old?.contextLabel || action.context, device: hands.has(target.host) || ['pedals', 'apache'].includes(target.host) ? target.host : 'unknown',
     slot: target.slot, input: target.input, multiTap, activationMode, gesture: gestureName(multiTap, activationMode), origin: 'draft' };
   delete row.physicalDevice;
   delete row.physicalKey;
@@ -242,7 +258,7 @@ export function previewEdit({ profile, action, target, previous = null, mode = '
     (old.physicalDevice || null) === (row.physicalDevice || null) && (old.physicalKey || null) === (row.physicalKey || null);
   if (unchanged && !clears.length) return fail('This action is already assigned to that input and gesture.');
   const edit = { context: row.context, action: row.action, slot: row.slot, input: row.input, ...physical,
-    ...(hands.has(target.host) || target.host === 'pedals' ? { device: target.host } : {}),
+    ...(hands.has(target.host) || ['pedals', 'apache'].includes(target.host) ? { device: target.host } : {}),
     ...(old ? { previous: identity(old) } : mode === 'add' ? { mode: 'add' } : {}),
     ...(gesture?.multiTap != null ? { multiTap } : {}),
     ...(requestedMode !== undefined ? { activationMode: requestedMode } : {}),

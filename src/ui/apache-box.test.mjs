@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { apacheAnchors, apacheControls, assignApacheInput } from '../rig/apache-box.mjs';
+import { isApacheBox } from '../rig/device-identity.mjs';
+import { buildSheet, physicalInput } from './bindings.mjs';
+import { resolveTarget } from './edit-draft.mjs';
+
+test('the optional Apache panel has one anchor per physical location and a reversible wiring map', () => {
+  const inputs = apacheControls.map(c => c.key);
+  assert.deepEqual(inputs, inputs.map((_,i) => 'button' + (i + 1)));
+  assert.equal(Object.keys(apacheAnchors).length, 64);
+  assert.ok(apacheControls.every(c => apacheAnchors[c.group].every(Number.isFinite)));
+  const apacheInputs = assignApacheInput({}, 'button1', 'button7');
+  assert.equal(apacheInputs.button7, 'button1');
+  const hardware = [{ id: 'box', name: 'MFD' }, { id: 'stick', name: 'T.16000M', confirmedHand: 'left' }];
+  assert.ok(!isApacheBox('MFD Cougar'));
+  const byDevice = { apache: apacheControls };
+  const input = list => physicalInput({ id: 'box', type: 'button', button: 7 }, list, byDevice, 'thrustmaster');
+  assert.equal(input(hardware).host, 'apache');
+  assert.equal(input([...hardware, { id: 'another', name: 'MFD' }]).host, 'unknown');
+  const devices = [{ slot: 4, product: 'MFD', device: 'apache' }, { slot: 1, product: 'T.16000M', device: 'left' }];
+  const binding = { slot: 4, input: 'button7', action: 'landing' };
+  const profile = { devices, bindings: [binding] };
+  const sheet = place => buildSheet(profile, byDevice, { apachePlacement: place, apacheInputs }, 'thrustmaster');
+  assert.equal(sheet('off').length, 0);
+  const control = sheet('left').find(c => c.key === 'button1');
+  assert.deepEqual(control.rows, [binding]);
+  const route = slots => resolveTarget({ control, profile, slots });
+  assert.equal(route({}).slot, 4);
+  assert.equal(route({}).input, 'button7');
+  assert.ok(!route({ apache: 1 }).ok);
+});

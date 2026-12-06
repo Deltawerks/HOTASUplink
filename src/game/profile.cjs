@@ -8,7 +8,7 @@ const { readXml, serializeXml } = require('./xml.cjs');
 const { starters, definitionsForStarter, validatedPedalAxes, createStarterProfile } = require('./starter-layouts.cjs');
 const { falconStarterId } = require('../rig/falcon-starter.mjs');
 const { writeLayout, namedLayoutRevision, readPhysicalHint, readHostHint } = require('./export.cjs');
-const { isFalconPedals, isT16000m, stickFamily, stickHand } = require('../rig/device-identity.mjs');
+const { isApacheBox, isFalconPedals, isT16000m, stickFamily, stickHand } = require('../rig/device-identity.mjs');
 const { isJoystickBinding } = require('./joystick-bindings.cjs');
 const { confirmedDuoDevices } = require('../rig/t16000m-routing.mjs');
 const { compareJoysticks } = require('./verify.cjs');
@@ -160,6 +160,7 @@ async function catalogFor(livePath) {
 }
 
 function deviceRole(product, sourceKey, slot) {
+  if (isApacheBox(product)) return 'apache';
   if (isFalconPedals(product)) return 'pedals';
   // Both T.16000M grips report the same product. These slot roles describe
   // only the game's stock layouts: JS1 is the firing stick and JS2 strafes.

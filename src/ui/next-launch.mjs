@@ -56,7 +56,7 @@ export function createNextLaunch({ bridge, isEditing, onRestored }) {
       : 'Use “' + saved.name + '” for the next Star Citizen launch?';
     detail.textContent = restore ? 'This restores the full control profile, replacing control changes made since the backup.'
       : 'HOTAS Uplink will back up the active profile, then update bindings for ' +
-        (saved.setupName || 'your controllers') + (saved.scope?.pedals ? ' and the rudder pedals.' : '.');
+        (saved.setupName || 'your controllers') + (saved.scope?.pedals ? ' and the rudder pedals.' : saved.scope?.apache ? ' and the Apache Button Box.' : '.');
     status.textContent = 'Checking the game and active profile…';
     confirm.textContent = restore ? 'Restore bindings' : 'Apply preset';
     confirm.hidden = false;

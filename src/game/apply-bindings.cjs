@@ -56,13 +56,14 @@ function indexProfile(profile) {
 
 function routesFor(source, active, scope, presetProfile) {
   if (scope != null && (!isStickFamily(scope.family) || typeof scope.pedals !== 'boolean' ||
-      (scope.pedals && scope.family === 'thrustmaster'))) {
+      (scope.pedals && scope.family === 'thrustmaster') ||
+      (scope.apache !== undefined && (typeof scope.apache !== 'boolean' || (scope.apache && scope.family !== 'thrustmaster'))))) {
     throw new Error('Choose a supported controller setup before applying or checking a layout.');
   }
   // An export may declare the connected pedals without assigning them. Applying
   // a sticks-only preset must leave those active axes alone even when visible.
   const assignedSlots = new Set();
-  if (scope?.pedals) {
+  if (scope?.pedals || scope?.apache) {
     for (const group of children(presetProfile, 'actionmap')) {
       for (const action of children(group, 'action')) {
         for (const row of action.children.filter(isJoystickBinding)) assignedSlots.add(slotOf(row.attrs.input));
@@ -72,20 +73,21 @@ function routesFor(source, active, scope, presetProfile) {
   const routes = new Map(), targetSlots = new Set();
   for (const saved of source.values()) {
     const pedals = saved.device === 'pedals';
+    const box = saved.device === 'apache';
     const family = stickFamily(saved);
     if (scope?.family === 'thrustmaster' && family === scope.family && !hand(saved.device)) {
       throw new Error('Open Settings → Identify sticks and assign the saved T.16000M joystick slots.');
     }
-    if (pedals) {
-      if (!scope?.pedals || !assignedSlots.has(saved.slot)) continue;
+    if (box || pedals) {
+      if (!(box ? scope?.apache : scope?.pedals) || !assignedSlots.has(saved.slot)) continue;
     } else if (!hand(saved.device) || (scope && family !== scope.family)) continue;
-    const sameRole = entry => entry.device === saved.device && (pedals || stickFamily(entry) === family);
+    const sameRole = entry => entry.device === saved.device && (box || pedals || stickFamily(entry) === family);
     const candidates = [...active.values()].filter(sameRole);
     const exact = saved.product && candidates.filter(actual => productId(saved.product) === productId(actual.product));
-    const matches = exact?.length ? exact : (family || pedals) ? candidates : [];
+    const matches = exact?.length ? exact : (family || pedals || box) ? candidates : [];
     if (matches.length !== 1 || (!exact?.length && [...source.values()].filter(sameRole).length !== 1) || targetSlots.has(matches[0].slot)) {
-      const name = pedals ? 'R1-FALCON pedals' : saved.device + ' stick';
-      if (scope?.family === 'thrustmaster' && [...active.values()].some(d => stickFamily(d) === family && !hand(d.device))) {
+      const name = box ? 'Apache Button Box (MFD)' : pedals ? 'R1-FALCON pedals' : saved.device + ' stick';
+      if (family === 'thrustmaster' && [...active.values()].some(d => stickFamily(d) === family && !hand(d.device))) {
         throw new Error('Could not uniquely match the ' + name + '. Choose its active game slot in Settings → Identify sticks.');
       }
       throw new Error('Could not uniquely match the ' + name + ' to the active game profile.');

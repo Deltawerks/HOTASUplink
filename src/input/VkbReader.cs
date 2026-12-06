@@ -370,7 +370,8 @@ internal static class Reader
         DirectInput.Check(DirectInput.Method<DirectInput.ListDevices>(input, DirectInput.EnumDevices)(
             input, 4, delegate(IntPtr desc, IntPtr context) {
                 var info = (DirectInput.DeviceInfo)Marshal.PtrToStructure(desc, typeof(DirectInput.DeviceInfo));
-                if (SupportsProduct(info.Product)) connected.Add(info);
+                if (SupportsProduct(info.Product) ||
+                    String.Equals(info.ProductName.Trim(), "MFD", StringComparison.OrdinalIgnoreCase)) connected.Add(info);
                 return 1;
             }, IntPtr.Zero, 1), "Enumerate connected game controllers");
         return connected;

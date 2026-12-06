@@ -8,11 +8,11 @@ const { lockProfile, readProfileFile } = require('./active-files.cjs');
 const { isJoystickBinding, occupied, defaultJoystickRows, canonicalJoystickRows } = require('./joystick-bindings.cjs');
 const { normalizeActivationMode } = require('../ui/binding-gesture.mjs');
 const { isPedalToeAxis } = require('../ui/bindings.mjs');
-const { stickFamily, isStickFamily, isFalconPedals } = require('../rig/device-identity.mjs');
+const { stickFamily, isStickFamily, isApacheBox, isFalconPedals } = require('../rig/device-identity.mjs');
 
 const element = (tag, attrs = {}) => ({ tag, attrs, children: [] });
 const side = value => value === 'left' || value === 'right';
-const routable = value => side(value) || value === 'pedals';
+const routable = value => side(value) || value === 'pedals' || value === 'apache';
 const validSlot = n => Number.isInteger(n) && n >= 1 && n <= 8;
 const physicalKeyPattern = /^(?:button(?:[1-9]\d{0,2})|(?:flaps|gear)-axis|flaps-position-[23])$/;
 const gameInputPattern = /^(?:button[1-9]\d{0,2}|hat[1-9]\d*_(?:up|down|left|right|rightup|rightdown|leftup|leftdown)|x|y|z|rotx|roty|rotz|slider[1-9]\d*)$/;
@@ -104,6 +104,9 @@ function declareDevice(root, registry, route, deviceRole) {
   }
   if (existing?.product && route.product && existing.product !== route.product) {
     throw new Error('The selected slot already records a different joystick product.');
+  }
+  if (route.device === 'apache' && !isApacheBox(existing?.product || route.product)) {
+    throw new Error('Choose the game slot for the Apache Button Box (MFD).');
   }
   if (route.device === 'pedals' && !(isFalconPedals(existing) || isFalconPedals(route.product))) {
     throw new Error('Choose the game slot for the VPC R1-FALCON pedals.');

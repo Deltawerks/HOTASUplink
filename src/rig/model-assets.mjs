@@ -14,6 +14,7 @@ export const modelAssetsByRig = {
     pedals: new URL('../../assets/rig/virpil-r1-falcon-pedals.glb', import.meta.url).href,
   },
   [t16000mDuoId]: {
+    apache: new URL('../../assets/rig/apache-button-box.glb', import.meta.url).href,
     left: new URL('../../assets/rig/t16000m-fcs-left.glb', import.meta.url).href,
     right: new URL('../../assets/rig/t16000m-fcs-right.glb', import.meta.url).href,
   },

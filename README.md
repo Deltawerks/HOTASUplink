@@ -6,7 +6,7 @@ Configure your flight controls in 3D and apply your bindings to Star Citizen. HO
 
 Choose from three controller setups in the app. Each includes a starter layout you can explore before connecting the sticks.
 
-- **Thrustmaster T.16000M FCS Space Sim Duo** (new in 0.6.0)
+- **Thrustmaster T.16000M FCS Space Sim Duo**, with optional Apache Button Box
 - **VKB Gladiator EVO right stick and left Omni-Throttle**, with optional GNX SEM
 - **VIRPIL VPC Constellation ALPHA Prime pair** on MT-50CM3 bases, with optional R1-FALCON pedals
 
@@ -50,6 +50,8 @@ If the bindings look unfamiliar, open **Profile details** to see which installat
 - **Reference sheet** gives the annotated controller models the full window. Rotate the models or scroll either column of labels. **Flying first** puts cockpit actions at the top of shared controls. **All contexts** uses the profile order. You can open the sheet during an edit and choose **Back to editing** to resume your draft.
 - Search for an action, a control name, or a button number. **Binding sheet** shows every assignment, including actions that share a button across game contexts.
 - Open **Settings** at the bottom right and drag **Text size** to resize the interface and Quick view labels. The camera holds its position. The app remembers one percentage across displays.
+- **Apache Button Box** starts **Off** on the T.16000M Duo desk. Choose **Outside left** or **Outside right**, then **Box** to see it from above. Click a control in **Edit layout** to assign a game action. The box appears as **MFD** in Windows and uses its own Star Citizen joystick slot. If the layout has no MFD entry yet, choose its slot under **Joystick routing**.
+- The box starts with buttons numbered left to right across each row. If a press highlights a different control, open **Identify buttons…**, choose the physical control, press it on the MFD, and select **Save button number**. The app remembers the wiring on this PC.
 - **SEM module** starts **Off**. Choose **Outside left** or **Outside right** to add the GNX-SEM beside a stick. The app remembers that placement. Choose each lever's detents in **Settings → SEM lever positions**.
 - Turning a center base wheel selects its throttle control. If your stick reports that wheel on a different axis, open **Settings**, choose **Identify wheel** for that stick, and roll it. The app remembers the reported axis for that side.
 - In **Quick view**, zoom in on the SEM mode dial to see positions **1–4** and assign an action to any position. To make B3 or another button send different inputs as you turn the dial, configure the dial as a **Modal Switch** and the button as **ButtonM** in VKBDevCfg.

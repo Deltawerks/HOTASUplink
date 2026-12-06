@@ -1,6 +1,6 @@
 import { normalizeActivationMode } from './binding-gesture.mjs';
 
-const unitName = { left: 'Left stick', right: 'Right stick', sem: 'GNX SEM', pedals: 'Rudder pedals', unknown: 'Saved input' };
+const unitName = { left: 'Left stick', right: 'Right stick', sem: 'GNX SEM', apache: 'Apache Button Box', pedals: 'Rudder pedals', unknown: 'Saved input' };
 const keyFor = (action) => JSON.stringify([action.context, action.action]);
 const titleFor = (action) => action.label || action.action;
 const contextFor = (action) => action.contextLabel || action.context || 'Other actions';

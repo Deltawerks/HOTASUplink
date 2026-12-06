@@ -595,6 +595,32 @@ test('Falcon toe axis round-trips offline, applies only when enabled, and restor
   assert.equal(await fs.readFile(active, 'utf8'), original);
 });
 
+test('Apache MFD bindings save, follow its game slot and survive applying a sticks-only setup', async t => {
+  const { livePath, put } = await fixture(t);
+  const devices = [{ slot: 1, device: 'right', product: 'T.16000M R' }, { slot: 3, device: 'apache', product: 'MFD' }];
+  const copy = await saveLayout({ livePath, blank: true, name: 'Apache test', devices, edits: [
+    { context: 'flight', action: 'landing', slot: 3, device: 'apache', input: 'button72' },
+    { context: 'flight', action: 'pitch', slot: 1, device: 'right', input: 'y' },
+  ] });
+  const source = await loadProfile({ livePath, profilePath: copy.path });
+  assert.ok(source.bindings.some(r => r.device === 'apache' && r.slot === 3 && r.input === 'button72'));
+  const active = await put('user/client/0/Profiles/default/actionmaps.xml', '<ActionMaps>' +
+    '<options type="joystick" instance="2" Product="T.16000M R"/>' +
+    '<options type="joystick" instance="4" Product="MFD {12341234-0000-0000-0000-504944564944}"/>' +
+    '<actionmap name="flight"><action name="landing"><rebind input="js4_button1"/></action></actionmap></ActionMaps>');
+  const request = { livePath, profilePath: copy.path, expectedRevision: source.source.revision };
+  const closed = async () => {};
+  for (const enabled of [false, true]) {
+    const scope = { family: 'thrustmaster', pedals: false, apache: enabled };
+    const expectedActiveRevision = (await loadProfile({ livePath })).source.revision;
+    await applyNextLaunch({ ...request, scope, expectedActiveRevision }, closed);
+    const xml = await fs.readFile(active, 'utf8');
+    assert.ok(xml.includes('js2_y'));
+    assert.ok(xml.includes(enabled ? 'js4_button72' : 'js4_button1'));
+    assert.equal((await verifyLayout({ ...request, scope })).status, 'match');
+  }
+});
+
 test('an edited slot cannot claim another controller family when replacing a saved layout', async t => {
   const { livePath, put } = await fixture(t);
   const filename = 'layout_named_exported.xml';

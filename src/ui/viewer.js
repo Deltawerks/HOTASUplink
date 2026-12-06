@@ -1,6 +1,7 @@
 import { createRig } from '../rig/index.js';
 import { defaultRig, rigForId, rigProfiles } from '../rig/profiles.mjs';
-import { isT16000m, stickFamily } from '../rig/device-identity.mjs';
+import { isApacheBox, isT16000m, stickFamily } from '../rig/device-identity.mjs';
+import { apacheControls, assignApacheInput } from '../rig/apache-box.mjs';
 import { duoSignature, pairDuoProfile, pairWindowsSticks } from '../rig/t16000m-routing.mjs';
 import { buildSheet, isPedalToeAxis, isWheelAxis, liveHand, physicalInput } from './bindings.mjs';
 import { actionNames, canLocate, orderedActions, rigLabels } from './rig-labels.mjs';
@@ -21,13 +22,19 @@ const blank = () => ({
   diagnostics: [],
 });
 const textSizeRange = { min: 80, max: 160, step: 5 };
-const defaults = { rigId: defaultRig.id, placement: 'off', flaps: '2', gear: '2', textSize: 100, pedalVisibility: {}, pedalAxesByRig: {} };
+const defaults = { rigId: defaultRig.id, placement: 'off', apachePlacement: 'off', apacheInputs: {}, flaps: '2', gear: '2', textSize: 100, pedalVisibility: {}, pedalAxesByRig: {} };
 let setup = { ...defaults };
 try {
   const saved = JSON.parse(localStorage.getItem('rig-setup') || '{}');
   setup.rigId = rigForId(saved.rigId).id;
   setup.controllerChosen = saved.controllerChosen === true && setup.rigId === saved.rigId;
   setup.welcomeGuideSeen = setup.controllerChosen && saved.welcomeGuideSeen === true;
+  if (saved.apacheInputs && typeof saved.apacheInputs === 'object') {
+    for (const { key } of apacheControls) {
+      const raw = saved.apacheInputs[key];
+      if (raw) setup.apacheInputs = assignApacheInput(setup.apacheInputs, key, raw);
+    }
+  }
   if (saved.duoWindows && typeof saved.duoWindows === 'object') setup.duoWindows = saved.duoWindows;
   for (const rig of rigProfiles) {
     if (rig.devices.pedals && typeof saved.pedalVisibility?.[rig.id] === 'boolean')
@@ -44,7 +51,7 @@ try {
     setup.pedalAxesByRig[rig.id] = axes;
   }
   for (const [key, choices] of Object.entries({
-    placement: ['left', 'right', 'off'],
+    placement: ['left', 'right', 'off'], apachePlacement: ['left', 'right', 'off'],
     flaps: ['2', '3', '4', 'axis'],
     gear: ['2', '3', 'axis'],
   })) {
@@ -62,6 +69,12 @@ try {
 }
 document.documentElement.style.setProperty('--text-scale', String(setup.textSize / 100));
 let controllerSetup = rigForId(setup.rigId);
+function modulePlacement() {
+  return controllerSetup.devices.apache ? setup.apachePlacement : setup.placement;
+}
+function boxEnabled() {
+  return Boolean(controllerSetup.devices.apache && setup.apachePlacement !== 'off');
+}
 function pedalsEnabled(data = profile) {
   const pedals = controllerSetup.devices.pedals;
   if (!pedals) return false;
@@ -73,7 +86,7 @@ function currentSheet(source) {
     pedalAxes: setup.pedalAxesByRig[controllerSetup.id] }, controllerSetup.family);
 }
 function matchesSetupDevice(device) {
-  return stickFamily(device) === controllerSetup.family || (pedalsEnabled() && controllerSetup.devices.pedals.matches(device));
+  return (boxEnabled() && isApacheBox(device)) || stickFamily(device) === controllerSetup.family || (pedalsEnabled() && controllerSetup.devices.pedals.matches(device));
 }
 
 let profile = blank(),
@@ -102,6 +115,7 @@ const heldButtons = new Map();
 const wheelPositions = new Map();
 let axisIdentifiers = [];
 let duoCapture = null;
+let identifyBoxPress = null;
 const activeInputs = new Set();
 const monitor = createMonitor();
 const nextLaunch = createNextLaunch({
@@ -172,19 +186,23 @@ function sourceName() {
 function codeFor(item) {
   const device = controllerSetup.devices[item.device];
   const name = device?.code || device?.name || 'Saved input';
-  return name.toUpperCase() + ' / ' + friendlyKey(item.key);
+  return name.toUpperCase() + ' / ' + friendlyKey(item.reportedInput || item.key);
 }
 function deviceName(id) {
   return controllerSetup.devices[id]?.name || (id === 'unknown' ? 'Other saved inputs' : id);
 }
 function focusOptions() {
   return [['all', 'All'], ...Object.entries(controllerSetup.devices)
-    .filter(([id]) => id !== 'pedals' || pedalsEnabled()).map(([id, spec]) => [id, spec.focus])];
+    .filter(([id]) => (id !== 'pedals' || pedalsEnabled()) && (id !== 'apache' || boxEnabled())).map(([id, spec]) => [id, spec.focus])];
 }
 function renderControllerSetup() {
   $('controller-setup').value = controllerSetup.id;
   $('controller-setup').title = controllerSetup.name;
-  $('module-controls').hidden = !controllerSetup.devices.sem;
+  $('module-controls').hidden = !(controllerSetup.devices.sem || controllerSetup.devices.apache);
+  const moduleName = controllerSetup.devices.apache?.name || 'SEM module';
+  $('module-name').textContent = moduleName;
+  $('placement').setAttribute('aria-label', moduleName + ' placement');
+  $('identify-box').hidden = !boxEnabled();
   $('pedal-controls').hidden = !controllerSetup.devices.pedals;
   if (controllerSetup.devices.pedals) $('pedal-name').textContent = controllerSetup.devices.pedals.name;
   for (const b of document.querySelectorAll('[data-pedals]')) {
@@ -309,8 +327,8 @@ function rebuild() {
   setRigControls();
   if (!sheet.some((c) => c.id === selected)) selected = null;
   for (const b of document.querySelectorAll('[data-place]')) {
-    b.classList.toggle('selected', b.dataset.place === setup.placement);
-    b.setAttribute('aria-pressed', String(b.dataset.place === setup.placement));
+    b.classList.toggle('selected', b.dataset.place === modulePlacement());
+    b.setAttribute('aria-pressed', String(b.dataset.place === modulePlacement()));
   }
   const semFocus = document.querySelector('[data-focus="sem"]');
   if (semFocus) semFocus.disabled = setup.placement === 'off';
@@ -325,7 +343,7 @@ function rebuild() {
 function labelRig() {
   const compact = buttonLabels && !reference;
   const items = rigLabels(sheet, focus, selected, {
-    reference, compact, placement: setup.placement, context: labelContext, editing: editSession.active && !reference, editedIds,
+    reference, compact, placement: modulePlacement(), context: labelContext, editing: editSession.active && !reference, editedIds,
   });
   $('button-labels-empty').hidden = !compact || items.length > 0 || loading || !sheet.length || !!sourceError;
   $('use-automatic').hidden = layoutChoice === 'auto' || focus !== 'all' || editSession.active;
@@ -422,7 +440,7 @@ function matches(item) {
     item.group,
     item.productName,
     deviceName(item.device),
-    friendlyKey(item.key),
+    friendlyKey(item.reportedInput || item.key),
     ...item.rows.flatMap((r) => [
       r.action,
       r.label,
@@ -453,7 +471,7 @@ function makeRow(item, isSheet) {
   b.classList.toggle('chosen', item.id === selected);
   b.classList.toggle('pressed', activeInputs.has(item.id));
   const line = el('div', 'label-line');
-  line.append(el('strong', 'row-name', item.label), el('span', 'physical', friendlyKey(item.key)));
+  line.append(el('strong', 'row-name', item.label), el('span', 'physical', friendlyKey(item.reportedInput || item.key)));
   b.append(line);
   const names = actionNames(item, labelContext);
   if (isSheet) {
@@ -682,7 +700,7 @@ function showLayoutHandoff(justSaved = null) {
   if (sourceError || !(sourceId.startsWith('export:') || sourceId.startsWith('builtin:'))) return;
   const saved = justSaved || { sourceId, revision: profile.source.revision, name: sourceName() };
   handoff.show({ ...saved, setupName: controllerSetup.shortName || controllerSetup.name,
-    scope: { family: controllerSetup.family, pedals: pedalsEnabled(),
+    scope: { family: controllerSetup.family, pedals: pedalsEnabled(), apache: boxEnabled(),
       ...(controllerSetup.family === 'thrustmaster' ? { sourceHands: savedDuoHands(sourceId), activeHands: savedDuoHands('active') } : {}) } }, Boolean(justSaved));
 }
 function layoutPreferenceKey() {
@@ -714,6 +732,7 @@ async function loadControllerLayout() {
 function openDialog(title, className = '') {
   axisIdentifiers = [];
   duoCapture = null;
+  identifyBoxPress = null;
   $('picker').className = className;
   $('dialog-title').textContent = title;
   const content = $('dialog-content');
@@ -822,6 +841,34 @@ async function openDuoSettings() {
     await load(layoutChoice);
   }));
 }
+$('identify-box').onclick = () => {
+  const root = openDialog('Identify Apache buttons', 'settings-dialog');
+  const area = section(root, 'MFD button numbers');
+  area.append(el('p', 'dialog-note', 'Choose a control and press it on the box, or enter its Windows button number. Changes update the diagram on this PC.'));
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', 'Physical control');
+  for (const c of apacheControls) select.add(new Option(c.label, c.key));
+  const current = controlById.get(selected);
+  if (current?.device === 'apache') select.value = current.key;
+  const number = document.createElement('input');
+  number.type = 'number'; number.min = '1'; number.max = '128';
+  number.setAttribute('aria-label', 'Windows button number');
+  const status = el('p', 'dialog-note');
+  status.setAttribute('role', 'status');
+  select.onchange = () => {
+    number.value = (setup.apacheInputs[select.value] || select.value).slice(6);
+    status.textContent = '';
+  };
+  select.onchange();
+  identifyBoxPress = value => { number.value = value; status.textContent = 'MFD reported B' + value + '.'; };
+  area.append(select, number, assignedButton('Save button number', () => {
+    if (!number.value || !number.reportValidity()) return;
+    setup.apacheInputs = assignApacheInput(setup.apacheInputs, select.value, 'button' + number.valueAsNumber);
+    rememberSetup();
+    rebuild();
+    status.textContent = select.selectedOptions[0].text + ' uses B' + number.value + '.';
+  }), status);
+};
 async function chooseSource() {
   const host = openDialog('Choose layout');
   function option(parent, id, name, label) {
@@ -1122,6 +1169,7 @@ function markControl(id, token, enabled) {
 }
 function controlForInput(mapped) {
   if (!mapped) return null;
+  if (mapped.host === 'apache') return boxEnabled() && sheet.find(c => c.device === 'apache' && c.reportedInput === mapped.raw);
   if (mapped.host === 'pedals') {
     if (!pedalsEnabled()) return null;
     const item = sheet.find(control => control.device === 'pedals' && control.reportedInput === mapped.raw);
@@ -1166,7 +1214,7 @@ function receiveDevices(devices) {
 }
 function applyInput(event, wheelMoved = false) {
   const mapped = physicalInput(event, hardware, controllerSetup.controlsByDevice, controllerSetup.family);
-  if (!mapped || (mapped.host === 'pedals' && !pedalsEnabled())) return;
+  if (!mapped || (mapped.host === 'apache' && !boxEnabled()) || (mapped.host === 'pedals' && !pedalsEnabled())) return;
   const item = controlForInput(mapped);
   const release = event.type === 'button' && !event.pressed;
   if (event.type === 'button') {
@@ -1232,6 +1280,11 @@ function input(event) {
     return;
   }
   monitor.record(event);
+  if (identifyBoxPress && $('picker').open) {
+    if (event.type === 'button' && event.pressed && hardware.filter(isApacheBox).length === 1 &&
+        hardware.some(device => device.id === event.id && isApacheBox(device))) identifyBoxPress(event.button);
+    return;
+  }
   if (duoCapture && $('picker').open) {
     if (event.type === 'button' && event.pressed) duoCapture.press(event.id);
     return;
@@ -1290,10 +1343,16 @@ for (const b of document.querySelectorAll('[data-page]'))
   b.onclick = () => updatePage(b.dataset.page);
 for (const b of document.querySelectorAll('[data-place]'))
   b.onclick = () => {
-    setup.placement = b.dataset.place;
+    if (loading || editSession.saving || nextLaunch.writing) return;
+    if (controllerSetup.devices.apache) {
+      setup.apachePlacement = b.dataset.place;
+      if (!boxEnabled() && focus === 'apache') setFocus('all');
+    } else setup.placement = b.dataset.place;
     rememberSetup();
-    rig?.setPlacement(setup.placement);
+    rig?.setPlacement(modulePlacement());
+    renderControllerSetup();
     rebuild();
+    showLayoutHandoff();
   };
 for (const b of document.querySelectorAll('[data-pedals]'))
   b.onclick = async () => {
@@ -1338,7 +1397,7 @@ $('source').onclick = chooseSource;
 $('use-automatic').onclick = () => load('auto');
 $('refresh').onclick = () => load(layoutChoice);
 $('close-dialog').onclick = () => $('picker').close();
-$('picker').addEventListener('close', () => { if (!$('picker').open) { axisIdentifiers = []; duoCapture = null; } });
+$('picker').addEventListener('close', () => { if (!$('picker').open) { axisIdentifiers = []; duoCapture = null; identifyBoxPress = null; } });
 $('picker').addEventListener('click', (e) => {
   if (e.target === $('picker')) {
     const r = $('picker').getBoundingClientRect();
@@ -1407,7 +1466,7 @@ function openControllerScene() {
     rig = createRig($('rig-canvas'), {
       profile: controllerSetup,
       scanDevices: initial.scanDevicesByRig?.[controllerSetup.id] ?? initial.scanDevices,
-      initialPlacement: setup.placement,
+      initialPlacement: modulePlacement(),
       initialPedals: pedalsEnabled(),
       onReady() {
         $('scene-status').hidden = true;

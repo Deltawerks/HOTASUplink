@@ -1,6 +1,6 @@
 'use strict';
 
-const { stickHand, stickFamily, isFalconPedals, isT16000m } = require('../rig/device-identity.mjs');
+const { stickHand, stickFamily, isApacheBox, isFalconPedals, isT16000m } = require('../rig/device-identity.mjs');
 
 // A game slot is an ordinal. Only a nonempty product record unique in both files
 // identifies a joystick across a reorder; a hand label or the same slot alone cannot.
@@ -15,11 +15,11 @@ function productIndex(profile) {
     const product = (attrs.Product || '').trim().replace(/\s+/g, ' ').toLowerCase();
     // A manually created pedal layout knows the model but may lack its Windows GUID.
     const falcon = isFalconPedals(product);
-    const key = falcon ? 'virpil:r1-falcon' : product;
+    const key = falcon ? 'virpil:r1-falcon' : isApacheBox(product) ? 'apache:mfd' : product;
     counts.set(key, (counts.get(key) || 0) + 1);
     const hasGuid = /\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}/.test(key);
     if (seenSlots.has(slot)) bySlot.delete(slot);
-    else if (hasGuid || falcon || stickHand(key) !== 'unknown') bySlot.set(slot, key);
+    else if (hasGuid || falcon || isApacheBox(product) || stickHand(key) !== 'unknown') bySlot.set(slot, key);
     seenSlots.add(slot);
   }
   return { bySlot, counts };

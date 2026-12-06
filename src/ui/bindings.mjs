@@ -1,4 +1,4 @@
-import { isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
+import { isApacheBox, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
 import { canonicalToeAxis, falconStarterActions, falconStarterId } from '../rig/falcon-starter.mjs';
 
 // Rig keys describe the reference sheets. Profile slots and Windows device IDs
@@ -96,10 +96,13 @@ function rawLabel(key) {
 export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb') {
   const semInventory = controlsByDevice.sem || [];
   const pedalInventory = setup.pedalsEnabled ? controlsByDevice.pedals || [] : [];
-  const inventory = [...(controlsByDevice.left || []), ...(controlsByDevice.right || []), ...configuredSem(semInventory, setup), ...pedalInventory];
+  const boxInventory = setup.apachePlacement && setup.apachePlacement !== 'off' ? controlsByDevice.apache || [] : [];
+  const inventory = [...(controlsByDevice.left || []), ...(controlsByDevice.right || []), ...configuredSem(semInventory, setup), ...pedalInventory, ...boxInventory];
   const entries = new Map();
   const semKeys = new Set(semInventory.filter(control => /^button\d+$/.test(control.key)).map(control => control.key));
   const savedDevices = new Map((profile?.devices || []).map(device => [device.slot, device]));
+  const boxSlots = [...savedDevices.values()].filter(isApacheBox).map(d => d.slot);
+  const boxKeys = new Map();
   const pedalSlots = [...savedDevices.values()].filter(isFalconPedals).map(d => d.slot);
   const pedalSlot = pedalSlots.length === 1 ? pedalSlots[0] : null;
   const toes = pedalInventory.length ? pedalAxes(profile?.bindings || [], pedalSlot, setup.pedalAxes) : new Map();
@@ -115,6 +118,10 @@ export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb'
     const key = family === 'vkb' && hands.has(control.device) && control.group === 'throttle' && isWheelAxis(wheel) ? wheel : control.key;
     const id = control.device + ':' + key;
     const entry = { ...control, family, key, id, rows: [] };
+    if (control.device === 'apache') {
+      entry.reportedInput = setup.apacheInputs?.[key] || key;
+      boxKeys.set(entry.reportedInput, key);
+    }
     if (control.device === 'pedals' && control.needsCapture) {
       entry.reportedInput = toes.get(key) || null;
       entry.needsCapture = !entry.reportedInput;
@@ -131,7 +138,9 @@ export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb'
     const key = canonical(row.input);
     const saved = savedDevices.get(row.slot);
     if (isFalconPedals(saved) && !pedalInventory.length) continue;
+    if (isApacheBox(saved) && !boxInventory.length) continue;
     let device = saved && !uniqueSlots.has(row.slot) ? 'unknown' : saved?.device || row.device || 'unknown';
+    if (boxSlots.length === 1 && boxSlots[0] === row.slot && boxInventory.length) device = 'apache';
     if (row.slot === pedalSlot && pedalInventory.length) device = 'pedals';
     const unrecorded = !saved || (!saved.product && !saved.family && !hands.has(saved.device));
     const signedSem = row.physicalDevice === 'sem' && (unrecorded || uniqueSlots.has(row.slot));
@@ -140,6 +149,7 @@ export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb'
       device = 'sem';
     }
     let physicalKey = device === 'sem' && row.physicalKey ? row.physicalKey : key;
+    if (device === 'apache') physicalKey = boxKeys.get(key) || 'raw-' + key;
     if (device === 'pedals') {
       const toe = [...toes].find(([, axis]) => axis === key)?.[0];
       physicalKey = row.physicalDevice === 'pedals' && row.physicalKey ? row.physicalKey : toe || key;
@@ -165,6 +175,8 @@ export function physicalInput(event, devices, controlsByDevice, family = 'vkb') 
   let host = side !== 'unknown' && devices.some(d => d.id !== source.id && liveHand(d, family) === side) ? 'unknown' : side;
   if (family === 'virpil' && controlsByDevice.pedals && isFalconPedals(source) &&
       !devices.some(d => d.id !== source.id && isFalconPedals(d))) host = 'pedals';
+  if (family === 'thrustmaster' && controlsByDevice.apache && isApacheBox(source) &&
+      devices.filter(isApacheBox).length === 1) host = 'apache';
   let raw;
   if (event.type === 'button' && Number.isInteger(event.button) && event.button > 0) {
     raw = 'button' + event.button;

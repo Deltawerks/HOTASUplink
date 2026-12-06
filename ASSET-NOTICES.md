@@ -15,4 +15,6 @@ HOTAS Uplink is an independent DeltaWerks tool for the Star Citizen community. T
 
 The Thrustmaster T.16000M FCS Duo uses an owner-supplied right-hand reconstruction. DeltaWerks adapted its grip for the left-hand view. Thrustmaster product names identify compatible hardware.
 
-The source and Windows packages include the finished models used for the VKB Gladiator EVO, Omni-Throttle, GNX SEM, VIRPIL Constellation ALPHA pair, R1-FALCON pedals and Thrustmaster T.16000M FCS Duo. The source stores these files in `assets/rig/`. In the Windows ZIP they are in `resources/app/assets/rig/`.
+The optional Apache Button Box uses an owner-supplied reconstruction, optimized for this app.
+
+The source and Windows packages include the finished models used for the VKB Gladiator EVO, Omni-Throttle, GNX SEM, VIRPIL Constellation ALPHA pair, R1-FALCON pedals, Thrustmaster T.16000M FCS Duo and Apache Button Box. The source stores these files in `assets/rig/`. In the Windows ZIP they are in `resources/app/assets/rig/`.

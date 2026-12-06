@@ -462,7 +462,8 @@ export function createRig(container, { profile = defaultRig, initialPlacement = 
       }
     }
     const target = box.getCenter(new THREE.Vector3());
-    const view = (scope === 'sem' || scope === 'pedals') ? new THREE.Vector3(.16,.97,1).normalize() : normalView;
+    const view = scope === 'apache' ? new THREE.Vector3(0,1,.16).normalize() :
+      (scope === 'sem' || scope === 'pedals') ? new THREE.Vector3(.16,.97,1).normalize() : normalView;
     const across = new THREE.Vector3().crossVectors(camera.up, view).normalize();
     const up = new THREE.Vector3().crossVectors(view, across);
     const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -499,7 +500,7 @@ export function createRig(container, { profile = defaultRig, initialPlacement = 
     if (placement === next || !['off', 'left', 'right'].includes(next)) return;
     placement = next;
     positionDevices();
-    if (devices.sem) syncAccessory('sem').catch(onError);
+    for (const device of ['sem', 'apache']) if (devices[device]) syncAccessory(device).catch(onError);
   }
 
   function setPedals(enabled) {
@@ -704,7 +705,7 @@ export function createRig(container, { profile = defaultRig, initialPlacement = 
   async function loadHands() {
     const mirror = devices.left?.mirrorOf;
     if (!mirror || !scanDevices.includes('left') || !scanDevices.includes(mirror)) {
-      return Promise.all(Object.keys(devices).filter(device => device !== 'sem' && device !== 'pedals').map(loadHand));
+      return Promise.all(['left', 'right'].filter(device => devices[device]).map(loadHand));
     }
     const scan = await readScan(mirror);
     if (disposed) { if (scan) disposeObject(scan); return; }
@@ -758,7 +759,7 @@ export function createRig(container, { profile = defaultRig, initialPlacement = 
   placement = initialPlacement;
   positionDevices();
   const initialLoads = [loadHands()];
-  for (const device of ['sem', 'pedals']) {
+  for (const device of ['sem', 'pedals', 'apache']) {
     if (devices[device] && mounted(device)) initialLoads.push(syncAccessory(device));
   }
   Promise.all(initialLoads).then(() => {
