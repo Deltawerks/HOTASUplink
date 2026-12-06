@@ -2,9 +2,7 @@
 
 Configure your flight controls in 3D and apply your bindings to Star Citizen. HOTAS Uplink reads your active game profile, shows each assignment on the physical control, and lets you save, apply and restore layouts.
 
-**[Download HOTAS Uplink 0.6.1 for Windows (.zip)](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.6.1/HOTAS-Uplink-0.6.1-win32-x64.zip)**
-
-Extract the ZIP and open **HOTAS Uplink.exe**. GitHub’s green **Code → Download ZIP** gives you the source code if you want to inspect or build it yourself.
+**On Windows, click the green Code button → Download ZIP.** Choose **Extract All**, open the extracted **HOTASUplink-main** folder, and double-click **HOTAS Uplink.exe**. The app and controller models are included. The first launch takes a few seconds to unpack them.
 
 Choose from three controller setups in the app. Each includes a starter layout you can explore before connecting the sticks.
 
@@ -91,7 +89,7 @@ The Windows build uses the .NET Framework 4.x C# compiler and the Windows `tar.e
 | --- | --- |
 | `npm test` | Runs the profile, backup/restore, input and UI logic tests using disposable data. |
 | `npm run build` | Packages the local Windows app and prints its path. |
-| `npm run build -- --public` | Creates a portable Windows ZIP in `dist/` with the registered controller models and third-party notices. |
+| `npm run build -- --public` | Creates the Windows release ZIP in `dist/` and refreshes the root executable and `windows/` files to commit for **Code → Download ZIP**. |
 
 For a hardware mapping report, include the game build, controller and base, which hand and control you moved, and what **Input monitor** displayed. For a SEM report, also include which stick hosts it.
 
@@ -99,7 +97,7 @@ To propose a new controller setup, include the exact model names, photos from se
 
 ## License
 
-HOTAS Uplink is source-available under the PolyForm Strict License 1.0.0. You can inspect the code before installing, build an unmodified copy yourself, and use the app for personal, noncommercial flying. Modifying or redistributing DeltaWerks’ code, app or finished controller models requires separate permission from DeltaWerks, even if you give your copy away for free. To share HOTAS Uplink with a friend, send them the official download link. [Download HOTAS Uplink](https://github.com/Deltawerks/HOTASUplink/releases/latest) · [Full project license](LICENSE)
+HOTAS Uplink is source-available under the PolyForm Strict License 1.0.0. You can inspect the code before installing, build an unmodified copy yourself, and use the app for personal, noncommercial flying. Modifying or redistributing DeltaWerks’ code, app or finished controller models requires separate permission from DeltaWerks, even if you give your copy away for free. To share HOTAS Uplink with a friend, send them the project page. [HOTAS Uplink on GitHub](https://github.com/Deltawerks/HOTASUplink) · [Full project license](LICENSE)
 
 Copyright 2026 DeltaWerks. Third-party components have their own licenses. [Third-party notices](ASSET-NOTICES.md)
 

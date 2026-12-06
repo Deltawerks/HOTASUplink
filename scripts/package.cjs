@@ -7,6 +7,7 @@ const { promisify } = require('node:util');
 const { fileURLToPath } = require('node:url');
 const { Data, NtExecutable, NtExecutableResource, Resource } = require('resedit');
 const { readerCompiler } = require('../src/input');
+const { writeRepositoryApp } = require('./repository-zip.cjs');
 const { modelAssetsByRig } = require('../src/rig/model-assets.mjs');
 const app = require('../package.json');
 
@@ -227,7 +228,11 @@ async function packageWindows() {
   const next = path.join(stage, folder);
   try {
     await populate(next, publicBuild);
-    if (publicBuild) return await zipBuild(stage, folder, true);
+    if (publicBuild) {
+      const archive = await zipBuild(stage, folder, true);
+      await writeRepositoryApp(archive, folder);
+      return archive;
+    }
     const destination = path.join(dist, folder);
     if (await exists(destination)) {
       const old = stage + '-previous';

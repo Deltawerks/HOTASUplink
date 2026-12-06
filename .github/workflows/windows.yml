@@ -17,5 +17,6 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - run: node scripts/repository-zip.cjs
       - run: npm test
       - run: npm run build -- --public
