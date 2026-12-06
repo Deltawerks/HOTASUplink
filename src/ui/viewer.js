@@ -1420,7 +1420,10 @@ function openControllerScene() {
         if (!item || loading || editSession.saving || reference) return;
         selectControl(item.id, 'label-edit');
         if (!editSession.active) editSession.open();
-        else $('editor-search').focus({ preventScroll: true });
+        else {
+          $('editor-search').closest('.editor-scroll').scrollTop = 0;
+          $('editor-search').focus({ preventScroll: true });
+        }
       },
       onSelect(device, key) {
         const item = controlById.get(device + ':' + key);

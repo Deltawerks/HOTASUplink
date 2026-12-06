@@ -58,8 +58,8 @@ If the bindings look unfamiliar, open **Profile details** to see which installat
 ## Edit and save a layout
 
 1. Choose **Edit layout**. With **Control first**, click a control on the model, choose a hat direction, or press a physical button, then search for the action. With **Action first**, search for an action such as “missile,” select it, then click or press the control you want.
-2. In **Control first**, the selected button shows its current assignments and gestures. To clear just one, click **Remove** beside that row. If a layout has no saved joystick slots, choose the appropriate slot for that stick before assigning a new command.
-3. Select the new action and review its gesture. On an occupied button, **Replace assignment** lists the commands it will clear from that button, including other gestures and game contexts. Other buttons assigned to the chosen action keep working. **Undo last** reverses a removal or replacement in one click.
+2. Select a search result, then click **Replace assignment** directly below the results to stage it on an occupied control. On an empty control, click **Assign** or **Add input**. The preview below the button shows the gesture and any assignments the change will clear.
+3. To clear a binding on its own, find **Current assignments** below the search area in **Control first** and click **Remove** beside the binding. If the app asks for a joystick slot, choose it under **Joystick routing**. **Undo last** reverses the last staged change.
 4. Choose **Save layout for Star Citizen…**. When editing a saved layout, its name is already filled in. Choose **Save changes** to update that file, or enter a new name to save a copy. If you choose a different existing layout, review its name and confirm the replacement. You can also give a game preset or an Uplink starter a name and save a copy without editing it. The named XML goes in `USER/Client/0/Controls/Mappings` under the selected game installation. To use it in the game, follow the next step below.
 
 ## Apply a preset and switch back

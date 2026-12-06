@@ -22,8 +22,13 @@ async function writeRepositoryApp(archive, folder) {
     const count = Math.ceil(size / partSize);
     for (let i = 0; i < count; i++) {
       const stream = createReadStream(archive, { start: i * partSize, end: Math.min(size, (i + 1) * partSize) - 1 });
-      stream.on('data', bytes => hash.update(bytes));
-      await fs.writeFile(path.join(stage, partName(i + 1)), stream);
+      const part = await fs.open(path.join(stage, partName(i + 1)), 'wx');
+      try {
+        for await (const bytes of stream) {
+          hash.update(bytes);
+          await part.writeFile(bytes);
+        }
+      } finally { await part.close(); }
     }
     const digest = hash.digest('hex');
     const manifestFile = path.join(stage, 'manifest.txt');
@@ -43,6 +48,7 @@ async function writeRepositoryApp(archive, folder) {
     for (const name of await fs.readdir(bundle)) {
       if (/^app\.\d{3}$/.test(name) && Number(name.slice(4)) > count) await fs.unlink(path.join(bundle, name));
     }
+    await verifyRepositoryApp();
   } finally {
     await fs.rm(stage, { recursive: true, force: true });
   }

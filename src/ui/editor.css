@@ -32,7 +32,7 @@
 .editor-order { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 8px 13px 0; padding: 3px; border: 1px solid var(--edge); border-radius: 4px; background: var(--bg); }
 .editor-order button { padding: 5px 3px; border: 1px solid transparent; border-radius: 2px; background: transparent; color: var(--muted); font: 550 var(--type-label)/1.3 var(--body); }
 .editor-order button[aria-pressed="true"] { color: var(--cyan-2); border-color: var(--blue); background: #0b1622; }
-.editor-scroll { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.editor-scroll { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; container-type: size; }
 .editor-target, .editor-actions, .editor-draft, .editor-review { padding: 9px 13px; }
 .editor-target, .editor-actions { border-bottom: 1px solid var(--soft-edge); }
 .editor-target.awaiting-control { border-left: 2px solid var(--blue); background: #0d1928; padding-left: 11px; }
@@ -75,7 +75,7 @@
 .editor-search { padding-right: 3.5em; }
 .editor-search::-webkit-search-cancel-button { display: none; }
 #editor-clear-search { position: absolute; right: 4px; top: 0; bottom: 0; padding-inline: 6px; }
-.editor-results { display: block; min-height: 110px; padding: 4px; }
+.editor-results { display: block; height: clamp(4.5em, 32cqh, 9em); padding: 4px; overscroll-behavior: contain; }
 .editor-results optgroup { padding-top: 3px; color: var(--muted); font: 600 var(--type-meta)/1.35 var(--body); }
 .editor-results option { color: var(--txt); font: 400 var(--type-body)/1.4 var(--body); padding: 3px 4px; white-space: normal; overflow-wrap: anywhere; }
 .editor-no-results { margin: 8px 0; }
@@ -94,7 +94,8 @@
   background: #203b57; border-color: var(--blue-2);
 }
 .editor-secondary { background: #102035; border-color: var(--edge); }
-#editor-assign { margin-top: 7px; min-width: 70px; }
+#editor-assign { width: 100%; margin-top: 7px; }
+#editor-assign:not(:disabled) { background: var(--bg); border-color: var(--blue); color: var(--cyan-2); }
 .editor-draft:has(.editor-feedback:empty):has(.editor-disclosure[hidden]) { display: none; }
 .editor-staged-count { font: 550 var(--type-label)/1.35 var(--body); color: var(--muted); }
 .has-staged-changes .editor-staged-count { color: var(--cyan-2); }

@@ -86,8 +86,6 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   const controlFirst = button('Control first', '', 'editor-control-first');
   const actionFirst = button('Action first', '', 'editor-action-first');
   order.append(controlFirst, actionFirst);
-  const layout = node('div', 'editor-main');
-
   const targetPane = node('section', 'editor-target');
   const physical = node('h3', 'editor-control-name');
   physical.id = 'editor-control';
@@ -101,7 +99,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   const routing = node('div', 'editor-routing');
   routeDetails.append(node('summary', '', 'Joystick routing'), routing);
   const chooseDestination = button('Choose another control', 'text-button', 'editor-choose-control');
-  targetPane.append(physical, destination, chooseDestination, routeDetails, assignments);
+  targetPane.append(physical, destination, chooseDestination, assignments, routeDetails);
 
   const actionPane = node('section', 'editor-actions');
   const searchLabel = node('label', 'editor-field-label', 'Find a game action');
@@ -127,10 +125,10 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   const preview = node('div', 'editor-preview');
   preview.id = 'editor-preview';
   const assign = button('Assign', 'editor-primary', 'editor-assign');
+  assign.setAttribute('aria-describedby', 'editor-control editor-preview');
   const review = node('section', 'editor-review');
-  review.append(preview, assign);
-  actionPane.append(fieldHead, searchField, choices, empty);
-  layout.append(targetPane, actionPane, review);
+  review.append(preview);
+  actionPane.append(fieldHead, searchField, choices, empty, assign);
 
   const draft = node('section', 'editor-draft');
   const draftTitle = node('span', 'editor-staged-count');
@@ -150,7 +148,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   bottom.append(draftTools, save);
   draft.append(changeDetails, status);
   const scroll = node('div', 'editor-scroll');
-  scroll.append(layout, draft);
+  scroll.append(actionPane, review, targetPane, draft);
   host.replaceChildren(top, order, scroll, bottom);
   toggle.setAttribute('aria-controls', host.id);
 
@@ -305,7 +303,8 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     const priorFocus = preview.contains(document.activeElement) ? document.activeElement.id : '';
     const priorMove = preview.querySelector('#editor-move-input');
     preview.replaceChildren();
-    assign.textContent = 'Assign';
+    const occupied = (state.route?.assignedRows || state.control?.rows || []).length > 0;
+    assign.textContent = occupied ? 'Replace assignment' : 'Assign';
     review.hidden = !action;
     if (action) {
       const info = state.preview;
@@ -627,6 +626,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     const catalogStatusChanges = (Object.hasOwn(next, 'catalogError') && next.catalogError !== state.catalogError) ||
       (Object.hasOwn(next, 'busy') && next.busy !== state.busy && !catalog.length);
     const controlChanges = Object.hasOwn(next, 'control') || Object.hasOwn(next, 'route');
+    const newControl = next.control && next.control.id !== state.control?.id;
     const draftChanges = Object.hasOwn(next, 'changes');
     Object.assign(state, next);
     host.hidden = !state.editing;
@@ -639,11 +639,10 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     }
     if (flowChanges || entering) {
       const actionLeads = state.flow === 'action';
-      layout.replaceChildren(...(actionLeads ? [actionPane, targetPane] : [targetPane, actionPane]), review);
       controlFirst.setAttribute('aria-pressed', String(!actionLeads));
       actionFirst.setAttribute('aria-pressed', String(actionLeads));
-      scroll.scrollTop = 0;
     }
+    if (entering || flowChanges || newControl) scroll.scrollTop = 0;
     if (catalogChanges) setCatalog();
     if (entering || flowChanges || catalogChanges || catalogStatusChanges) showChoices();
     if (Object.hasOwn(next, 'pickedAction')) choices.value = next.pickedAction ? keyFor(next.pickedAction) : '';
