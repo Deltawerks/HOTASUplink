@@ -101,6 +101,22 @@ test('profile inherits per action/device type, honors blank joystick overrides, 
   assert.equal(await fs.readFile(file, 'utf8'), explicit);
 });
 
+test('personal picker rescans the current installation and lists active then newest exports without a catalog', async t => {
+  const { livePath, put } = await fixture(t);
+  await fs.unlink(path.join(livePath, 'Data/Libs/Config/defaultProfile.xml'));
+  const dir = 'user/client/0/Controls/Mappings/';
+  const names = async () => (await listSources(livePath, true)).map(s => s.name);
+  assert.deepEqual(await names(), []);
+  await put('user/client/0/Profiles/default/actionmaps.xml', '<ActionMaps/>');
+  const old = await put(dir + 'A.xml', '<ActionMaps/>');
+  await fs.utimes(old, 1, 1);
+  await put(dir + 'B.XML', '<ActionMaps/>');
+  await put(dir + 'layout.xml.bak', '');
+  assert.deepEqual(await names(), ['Active game profile', 'B.XML', 'A.xml']);
+  await fs.unlink(old);
+  assert.deepEqual(await names(), ['Active game profile', 'B.XML']);
+});
+
 test('no active layout starts blank and an export supplies its own device identities', async t => {
   const { livePath, put } = await fixture(t);
   const absent = path.join(livePath, 'missing-install');

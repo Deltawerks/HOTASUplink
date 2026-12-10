@@ -664,6 +664,9 @@ h2 {
 .directory > .sub-head {
   min-height: 47px;
 }
+.bindings-heading { flex-wrap: wrap; gap: 6px 12px; }
+#load-game-bindings { border-color: var(--blue-2); color: var(--cyan-2); }
+#match-saved-sticks { align-self: flex-start; margin: 6px 12px; text-align: left; }
 #game-handoff {
   flex: 0 1 auto;
   max-height: 60%;
@@ -1068,6 +1071,8 @@ dialog .dialog-head {
   align-items: center;
   gap: 10px;
 }
+.source-option { overflow-wrap: anywhere; }
+.source-option small { flex-shrink: 0; }
 .source-option:hover {
   border-color: var(--blue-2);
 }

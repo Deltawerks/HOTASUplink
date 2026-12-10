@@ -7,7 +7,7 @@ const { starters } = require('../game/starter-layouts.cjs');
 const { getActiveFileState, restoreActiveFile } = require('../game/active-files.cjs');
 const { startInput } = require('../input');
 const { createUpdater } = require('./auto-update.cjs');
-const { resolveLivePath } = require('./game-install.cjs');
+const { resolveLivePath, installationFromFolder } = require('./game-install.cjs');
 const { pruneInstalled } = require('./update-store.cjs');
 
 const root = path.resolve(__dirname, '../..');
@@ -106,12 +106,13 @@ function serveAssets(request) {
   return net.fetch(pathToFileURL(path.join(root, relative)).href);
 }
 
-async function listLayouts() {
-  const sources = await listSources(livePath);
+async function listLayouts(_event, personalOnly) {
+  const sources = await listSources(livePath, personalOnly === true);
   return sources
-    .filter((s) => ['export', 'builtin', 'starter'].includes(s.kind))
+    .filter((s) => ['active', 'export', 'builtin', 'starter'].includes(s.kind))
     .map((s) => ({
-      id: s.kind === 'export' ? 'export:' + path.basename(s.path) : s.path,
+      id: s.kind === 'active' ? 'active' : s.kind === 'export' ? 'export:' + path.basename(s.path) : s.path,
+      modifiedAt: s.modifiedAt,
       kind: s.kind,
       name: s.name,
       manufacturer: s.manufacturer,
@@ -205,13 +206,13 @@ ipcMain.handle('viewer:restore-previous-bindings', (_event, { expectedActiveRevi
 ipcMain.handle('viewer:choose-install', async () => {
   if (saving) throw new Error('Wait for the layout change to finish before switching installations.');
   const result = await dialog.showOpenDialog(window, {
-    title: 'Choose Star Citizen LIVE folder',
+    title: 'Choose Star Citizen LIVE or Controls/Mappings folder',
     defaultPath: livePath,
     properties: ['openDirectory'],
   });
   if (result.canceled) return null;
   if (saving) throw new Error('Wait for the layout change to finish before switching installations.');
-  const selected = result.filePaths[0];
+  const selected = installationFromFolder(result.filePaths[0]);
   if (
     !fs.existsSync(path.join(selected, 'Data.p4k')) &&
     !fs.existsSync(path.join(selected, 'USER/Client/0'))

@@ -36,7 +36,9 @@ The top bar identifies the layout you are viewing. HOTAS Uplink starters are exa
 
 For the T.16000M Duo, set each stick’s underside switch to the hand that uses it. If your game profile lists two sticks with the same name, choose **Identify sticks…** and match each hand to its joystick number in Star Citizen. For live highlighting, choose **Identify left stick** and press its trigger, then repeat on the right. Choose **Save stick assignments**. You can revisit this under **Settings → Thrustmaster sticks**.
 
-Click the layout name in the top bar to choose **Active game profile**, **New blank layout**, a saved XML, a game preset, or a HOTAS Uplink starter. Choosing **Active game profile** explicitly shows what Star Citizen saved, even for a pair without assignments. Each controller setup remembers your choice. Select **Automatic for these controllers** to return to automatic selection. Opening a layout only previews its bindings.
+Choose **Load game bindings…** beside **Bindings** to open your **Active game profile** or a saved XML. Uplink reads the selected installation’s `USER/Client/0/Controls/Mappings` folder each time you open the picker and shows the newest exports first. If a file is missing, choose **Choose LIVE or Mappings folder…** and point it at the installation you play. You can load profiles with your controllers disconnected. If two T.16000M sticks share a name, match their saved joystick slots to your left and right hands when prompted.
+
+The layout dropdown in the top bar also includes your files, game presets, a blank layout, and HOTAS Uplink starters. Each controller setup remembers your choice. Select **Automatic for these controllers** to resume checking the active game profile first. Opening a layout only previews its bindings.
 
 If the bindings look unfamiliar, open **Profile details** to see which installation and layout Uplink is reading. Choose **View active game profile** to return from a preset or export, or **Choose LIVE folder…** to point Uplink at the installation you fly.
 

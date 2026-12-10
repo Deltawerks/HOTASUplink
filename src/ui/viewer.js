@@ -303,6 +303,7 @@ function setNotice() {
   $('notice-message').textContent = text;
   $('notice-folder').hidden = !missing && !needsGameFolder && !(profile.source.kind === 'starter' && !profile.source.canSave);
   $('notice-active').hidden = !autoNotice || !checkedActive || checkedActive.missing || !!sourceError;
+  $('match-saved-sticks').hidden = !needsDuoHands() || !!sourceError;
   $('notice-duo').hidden = !(needsDuoHands() || unidentifiedHardware) || !!sourceError;
   notice.hidden = !text;
 }
@@ -758,6 +759,7 @@ function duoSlotFields(root, id, data) {
   for (const hand of ['left', 'right']) {
     const label = el('label', 'monitor-host-label', hand === 'left' ? 'Left stick' : 'Right stick');
     const select = el('select', 'monitor-host-select');
+    select.setAttribute('aria-label', label.textContent);
     const fixed = records.find(d => d.device === hand);
     select.add(new Option('Choose game slot', ''));
     for (const d of records.filter(d => fixed ? d === fixed : d.device === 'unknown')) {
@@ -778,15 +780,16 @@ function duoSlotFields(root, id, data) {
     return [duoHandsKey(id), JSON.stringify({ signature: duoSignature(records), left, right })];
   };
 }
-async function openDuoSettings() {
+async function openDuoSettings(layoutId = null) {
   if (editSession.active && !(await editSession.requestClose())) return;
   const root = openDialog('Identify T.16000M sticks', 'settings-dialog');
   const loadingNote = el('p', 'dialog-note', 'Reading joystick slots…');
   root.append(loadingNote);
-  const ids = sourceId.startsWith('export:') ? ['active', sourceId] : ['active'];
+  const matchingLayout = typeof layoutId === 'string';
+  const ids = matchingLayout ? [layoutId] : sourceId.startsWith('export:') ? ['active', sourceId] : ['active'];
   const sources = await Promise.allSettled(ids.map(id => window.viewer.profile(id)));
   if (!loadingNote.isConnected || !$('picker').open) return;
-  loadingNote.textContent = 'Match each hand to the joystick number shown in Star Citizen’s keybindings.';
+  loadingNote.textContent = 'Match each hand to its saved Star Citizen joystick slot. You can do this with the sticks disconnected.';
   const fields = [];
   sources.forEach((source, i) => {
     if (source.status === 'fulfilled') {
@@ -794,9 +797,26 @@ async function openDuoSettings() {
       if (read) fields.push(read);
     } else root.append(el('p', 'dialog-note', 'Could not read the joystick slots for ' + ids[i] + '.'));
   });
+  const windows = { ...setup.duoWindows };
+  if (!matchingLayout) addLiveStickFields(root, windows);
+  const error = el('p', 'dialog-note');
+  error.setAttribute('role', 'alert');
+  root.append(error, assignedButton('Save stick assignments', async () => {
+    try {
+      const settings = fields.map(read => read());
+      for (const [key, value] of settings) localStorage.setItem(key, value);
+    } catch (e) { error.textContent = e.message; return; }
+    setup.duoWindows = windows;
+    rememberSetup();
+    duoCapture = null;
+    $('picker').close();
+    receiveDevices(hardware);
+    await load(layoutChoice);
+  }));
+}
+function addLiveStickFields(root, windows) {
   const area = section(root, 'Live input');
   area.append(el('p', 'dialog-note', 'Identify each connected stick to highlight its controls as you use them.'));
-  const windows = { ...setup.duoWindows };
   const buttons = {};
   let listening = null;
   const message = el('p', 'dialog-note');
@@ -826,20 +846,6 @@ async function openDuoSettings() {
     refresh();
   } };
   refresh();
-  const error = el('p', 'dialog-note');
-  error.setAttribute('role', 'alert');
-  root.append(error, assignedButton('Save stick assignments', async () => {
-    try {
-      const settings = fields.map(read => read());
-      for (const [key, value] of settings) localStorage.setItem(key, value);
-    } catch (e) { error.textContent = e.message; return; }
-    setup.duoWindows = windows;
-    rememberSetup();
-    duoCapture = null;
-    $('picker').close();
-    receiveDevices(hardware);
-    await load(layoutChoice);
-  }));
 }
 $('identify-box').onclick = () => {
   const root = openDialog('Identify Apache buttons', 'settings-dialog');
@@ -869,61 +875,70 @@ $('identify-box').onclick = () => {
     status.textContent = select.selectedOptions[0].text + ' uses B' + number.value + '.';
   }), status);
 };
-async function chooseSource() {
-  const host = openDialog('Choose layout');
+async function chooseSource(personalOnly = false) {
+  const host = openDialog(personalOnly ? 'Load game bindings' : 'Choose layout');
+  const personal = section(host, 'Your Star Citizen bindings');
+  const location = el('p', 'dialog-note', livePath);
+  const folder = assignedButton('Choose LIVE or Mappings folder…', () => chooseInstallation(personalOnly), 'text-button');
+  personal.append(location, folder);
+  const progress = el('p', 'dialog-note', 'Looking for saved bindings…');
+  progress.setAttribute('role', 'status');
+  personal.append(progress);
+
   function option(parent, id, name, label) {
-    const b = assignedButton(
-      name,
-      () => {
-        $('picker').close();
-        load(id);
-      },
-      'source-option',
-    );
+    const b = assignedButton(name, async () => {
+      $('picker').close();
+      if (await load(id) && (id === 'active' || id.startsWith('export:')) && needsDuoHands()) {
+        await openDuoSettings(id);
+      }
+    }, 'source-option');
+    b.title = name;
     b.append(el('small', '', id === layoutChoice ? 'Selected' : id === sourceId ? 'Viewing' : label));
     parent.append(b);
   }
-  const current = section(host, 'Starting point');
-  option(current, 'auto', 'Automatic for these controllers', 'Recommended');
-  option(current, 'active', 'Active game profile', 'LIVE');
-  option(current, 'blank', 'New blank layout', 'Empty');
   let sources = [];
+  let readError = false;
   try {
-    sources = await window.viewer.sources();
+    sources = await window.viewer.sources(personalOnly);
   } catch (error) {
-    current.append(el('p', 'dialog-note', error.message));
+    readError = true;
+    progress.textContent = 'Could not list saved bindings. ' + error.message;
   }
-  if (!current.isConnected || !$('picker').open) return;
-  for (const [kind, title] of [
-    ['export', 'Saved layouts'],
-    ['builtin', 'Game presets'],
-    ['starter', 'HOTAS Uplink starters'],
-  ]) {
-    const list = sources.filter(s => s.kind === kind && (kind === 'export' ||
-      (kind === 'starter' ? s.id === controllerSetup.starterLayout : s.manufacturer?.toLowerCase() === controllerSetup.family)));
-    if (!list.length) continue;
-    const group = section(host, title);
-    for (const s of list)
-      option(
-        group,
-        s.id,
-        s.name.replace(/^layout_/i, '').replace(/_exported\.xml$/i, ''),
-        kind === 'export' ? 'XML' : s.manufacturer,
-      );
+  if (!progress.isConnected || !$('picker').open) return;
+  if (!readError) {
+    progress.remove();
+    if (sources.some(s => s.kind === 'active')) {
+      option(personal, 'active', 'Active game profile', 'Current in-game bindings');
+    } else {
+      personal.append(el('p', 'dialog-note', 'No active profile found in this installation.'));
+    }
+    const exports = sources.filter(s => s.kind === 'export');
+    const saved = section(host, 'Saved layouts · Controls/Mappings');
+    if (!exports.length) saved.append(el('p', 'dialog-note', 'No exported XML layouts found in this folder.'));
+    for (const s of exports) option(saved, s.id, s.name, new Date(s.modifiedAt).toLocaleDateString());
+  }
+  if (personalOnly) return;
+  const current = section(host, 'Other layouts');
+  option(current, 'auto', 'Automatic for these controllers', 'Recommended');
+  option(current, 'blank', 'New blank layout', 'Empty');
+  for (const [kind, title] of [['builtin', 'Game presets'], ['starter', 'HOTAS Uplink starters']]) {
+    const list = sources.filter(s => s.kind === kind && (kind === 'starter'
+      ? s.id === controllerSetup.starterLayout : s.manufacturer?.toLowerCase() === controllerSetup.family));
+    if (list.length) {
+      const group = section(host, title);
+      for (const s of list) option(group, s.id, s.name, s.manufacturer);
+    }
   }
   nextLaunch.addRestoreOption(section(host, 'Binding backup'));
-  const location = section(host, 'Game installation');
-  location.append(el('p', 'dialog-note', livePath));
-  location.append(assignedButton('Choose LIVE folder…', chooseInstallation, 'text-button'));
 }
-async function chooseInstallation() {
+async function chooseInstallation(personalOnly = false) {
   const fromPicker = $('picker').open;
   if (fromPicker) $('picker').close();
   if (!(await editSession.requestClose())) return;
   try {
     const changed = await window.viewer.chooseInstall();
     if (!changed) {
-      if (fromPicker) chooseSource();
+      if (fromPicker) await chooseSource(personalOnly === true);
       return;
     }
     if (changed !== livePath) {
@@ -933,6 +948,7 @@ async function chooseInstallation() {
     }
     livePath = changed;
     await loadControllerLayout();
+    if (fromPicker) await chooseSource(personalOnly === true);
   } catch (error) {
     sourceError = error.message;
     setNotice();
@@ -1392,8 +1408,10 @@ $('hardware').onclick = openSettings;
 $('diagnostics').onclick = detailsDialog;
 $('notice-folder').onclick = chooseInstallation;
 $('notice-active').onclick = () => load('active');
-$('notice-duo').onclick = openDuoSettings;
-$('source').onclick = chooseSource;
+$('notice-duo').onclick = () => openDuoSettings();
+$('match-saved-sticks').onclick = () => openDuoSettings(sourceId);
+$('source').onclick = () => chooseSource();
+$('load-game-bindings').onclick = () => chooseSource(true);
 $('use-automatic').onclick = () => load('auto');
 $('refresh').onclick = () => load(layoutChoice);
 $('close-dialog').onclick = () => $('picker').close();

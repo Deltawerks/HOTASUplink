@@ -251,18 +251,25 @@ async function buildVersion(livePath) {
 }
 
 /** List personal layouts, installed game presets and the app's bundled starter layouts. */
-async function listSources(livePath) {
+async function listSources(livePath, personalOnly = false) {
   livePath = path.resolve(livePath);
   const sources = [];
   const active = path.join(livePath, activeRelative);
-  if ((await optionalStat(active))?.isFile()) sources.push({ kind: 'active', name: 'Active game profile', path: active });
+  const activeStat = await optionalStat(active);
+  if (activeStat?.isFile()) sources.push({ kind: 'active', name: 'Active game profile', path: active, modifiedAt: activeStat.mtimeMs });
   const mappingDir = path.join(livePath, 'user', 'client', '0', 'Controls', 'Mappings');
   if ((await optionalStat(mappingDir))?.isDirectory()) {
     const files = await fs.readdir(mappingDir, { withFileTypes: true });
-    for (const file of files.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (file.isFile() && /\.xml$/i.test(file.name)) sources.push({ kind: 'export', name: file.name, path: path.join(mappingDir, file.name) });
+    const exports = [];
+    for (const file of files) {
+      if (!file.isFile() || !/\.xml$/i.test(file.name)) continue;
+      const filename = path.join(mappingDir, file.name);
+      const stat = await optionalStat(filename);
+      if (stat?.isFile()) exports.push({ kind: 'export', name: file.name, path: filename, modifiedAt: stat.mtimeMs });
     }
+    sources.push(...exports.sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name)));
   }
+  if (personalOnly) return sources;
   const catalog = await catalogFor(livePath);
   for (const key of catalog.builtins.keys()) {
     const { name, manufacturer } = presets[key];

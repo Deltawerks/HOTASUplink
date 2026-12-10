@@ -59,4 +59,15 @@ async function resolveLivePath({ override, rememberedFile, launcherLogs, default
   return defaultLive;
 }
 
-module.exports = { resolveLivePath };
+// Accept the same Controls directory pilots use to exchange exported layouts.
+function installationFromFolder(selected) {
+  let folder = path.resolve(selected);
+  if (path.basename(folder).toLowerCase() === 'mappings') folder = path.dirname(folder);
+  for (const part of ['controls', '0', 'client', 'user']) {
+    if (path.basename(folder).toLowerCase() !== part) return selected;
+    folder = path.dirname(folder);
+  }
+  return folder;
+}
+
+module.exports = { resolveLivePath, installationFromFolder };

@@ -3,7 +3,17 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { resolveLivePath } = require('./game-install.cjs');
+const { resolveLivePath, installationFromFolder } = require('./game-install.cjs');
+
+test('accepts a game root, its Controls folder, or its export folder', () => {
+  const live = path.resolve('StarCitizen', 'LIVE');
+  const controls = path.join(live, 'User', 'CLIENT', '0', 'controls');
+  for (const folder of [live, controls, path.join(controls, 'Mappings')]) {
+    assert.equal(installationFromFolder(folder), live);
+  }
+  const unrelated = path.join(live, 'Other', 'Controls', 'Mappings');
+  assert.equal(installationFromFolder(unrelated), unrelated);
+});
 
 function launch(channel, folder) {
   return JSON.stringify({ t: 'timestamp', '[main][info] ': '[Launcher::launch] Launching Star Citizen ' + channel + ' from (' + folder + ')' }) + ',\r\n';

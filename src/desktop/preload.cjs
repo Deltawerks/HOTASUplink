@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('viewer', {
   state: () => ipcRenderer.invoke('viewer:state'),
-  sources: () => ipcRenderer.invoke('viewer:sources'),
+  sources: (personalOnly = false) => ipcRenderer.invoke('viewer:sources', personalOnly),
   profile: (id, pedalAxes) => ipcRenderer.invoke('viewer:profile', id, pedalAxes),
   actions: (id) => ipcRenderer.invoke('viewer:actions', id),
   layoutRevision: (id, installation) => ipcRenderer.invoke('viewer:layout-revision', id, installation),
