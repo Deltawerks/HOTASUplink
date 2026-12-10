@@ -85,7 +85,8 @@ function collectDefinitions(root, labels) {
       definitions.set(idFor(context, action), {
         action, context, label: labelFor(attrs.UILabel, humanName(action), labels),
         contextLabel: labelFor(group.attrs.UILabel, humanName(context), labels),
-        category: group.attrs.UICategory || '', description: labelFor(attrs.UIDescription, '', labels),
+        category: group.attrs.UICategory || '', categoryLabel: labelFor(group.attrs.UICategory, '', labels),
+        description: labelFor(attrs.UIDescription, '', labels),
         supportsJoystick: !!joy || Object.hasOwn(attrs, 'joystick'),
         activationMode: joy?.attrs.activationMode || attrs.activationMode || '',
         multiTap: joy?.attrs.multiTap || attrs.multiTap || '', defaults

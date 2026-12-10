@@ -468,6 +468,19 @@ test('addbind alone supplements a default and a blank rebind suppresses it', asy
     .map(row => row.input), ['button1', 'button6', 'button7']);
 });
 
+test('action browsing uses localized category labels and preserves game category IDs for export', async t => {
+  const { livePath, put } = await fixture(t);
+  await put('Data/Libs/Config/defaultProfile.xml', '<profile>' +
+    '<actionmap name="movement" UILabel="Movement" UICategory="@ui_flight"><action name="pitch" joystick="y"/></actionmap>' +
+    '<actionmap name="misc" UILabel="Other" UICategory="@ui_missing"><action name="ping" joystick="button1"/></actionmap>' +
+    '</profile>');
+  await put('Data/Localization/english/global.ini', 'ui_flight=Flight');
+  const catalog = await listActions({ livePath });
+  const pitch = catalog.find(row => row.action === 'pitch');
+  assert.deepEqual([pitch.contextLabel, pitch.categoryLabel, pitch.category], ['Movement', 'Flight', '@ui_flight']);
+  assert.equal(catalog.find(row => row.action === 'ping').categoryLabel, '');
+});
+
 test('blank layout persists confirmed roles without inventing hardware and suppresses inherited joystick defaults', async t => {
   const { livePath } = await fixture(t);
   const catalog = await listActions({ livePath });

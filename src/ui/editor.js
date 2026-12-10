@@ -2,7 +2,7 @@ import { normalizeActivationMode } from './binding-gesture.mjs';
 
 const unitName = { left: 'Left stick', right: 'Right stick', sem: 'GNX SEM', apache: 'Apache Button Box', pedals: 'Rudder pedals', unknown: 'Saved input' };
 const keyFor = (action) => JSON.stringify([action.context, action.action]);
-const titleFor = (action) => action.label || action.action;
+const titleFor = (action) => (action.label || action.action).replace(/\\n/g, ' ');
 const contextFor = (action) => action.contextLabel || action.context || 'Other actions';
 
 function node(tag, className, text) {
@@ -119,7 +119,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   fieldHead.append(searchLabel, matchCount);
   const choices = node('select', 'editor-results');
   choices.id = 'editor-actions';
-  choices.size = 5;
+  choices.size = 12;
   choices.setAttribute('aria-label', 'Matching game actions');
   const empty = node('p', 'editor-no-results');
   const preview = node('div', 'editor-preview');
@@ -128,7 +128,32 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   assign.setAttribute('aria-describedby', 'editor-control editor-preview');
   const review = node('section', 'editor-review');
   review.append(preview);
-  actionPane.append(fieldHead, searchField, choices, empty, assign);
+  const browse = button('Browse actions…', 'editor-secondary', 'editor-browse');
+  browse.setAttribute('aria-haspopup', 'dialog');
+  const category = node('select', 'editor-category');
+  category.id = 'editor-category';
+  const categoryLabel = node('label', 'editor-category-label', 'Category');
+  categoryLabel.htmlFor = category.id;
+  const filters = node('div', 'editor-filters');
+  filters.append(categoryLabel, category);
+  const picker = node('div', 'editor-action-picker');
+  picker.append(fieldHead, searchField, filters, choices, empty);
+  filters.append(browse);
+  actionPane.append(picker, assign);
+
+  const browser = node('dialog', 'action-browser');
+  const browserHead = node('div', 'dialog-head');
+  const browserTitle = node('h2', '', 'Browse game actions');
+  browserTitle.id = 'action-browser-title';
+  browser.setAttribute('aria-labelledby', browserTitle.id);
+  browserHead.append(browserTitle);
+  const browserFoot = node('div', 'editor-dialog-buttons');
+  const cancelBrowse = button('Cancel', 'editor-secondary');
+  const useAction = button('Use selected action', 'editor-primary');
+  browserFoot.append(cancelBrowse, useAction);
+  browser.append(browserHead, browserFoot);
+  document.body.append(browser);
+  let beforeBrowse = null;
 
   const draft = node('section', 'editor-draft');
   const draftTitle = node('span', 'editor-staged-count');
@@ -188,10 +213,31 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
       const label = searchText(titleFor(action));
       const alias = action.action === 'v_atc_request' ? 'ask to land request landing clearance ATC contact tower' : '';
       const direct = searchText([label, action.action, alias].join(' '));
-      const searchable = direct + ' ' + searchText([contextFor(action), action.context].join(' '));
+      const searchable = direct + ' ' + searchText([contextFor(action), action.context, action.categoryLabel].join(' '));
       return { action, label, direct, searchable };
     }).sort((a, b) => contextFor(a.action).localeCompare(contextFor(b.action)) || titleFor(a.action).localeCompare(titleFor(b.action)));
     byAction = new Map(catalog.map(({ action }) => [keyFor(action), action]));
+    const sections = new Map();
+    for (const { action } of catalog) {
+      const family = action.categoryLabel || '';
+      if (!sections.has(family)) sections.set(family, new Map());
+      sections.get(family).set(action.context, contextFor(action));
+    }
+    const prev = category.value;
+    category.replaceChildren(new Option('All categories', ''));
+    for (const [family, contexts] of [...sections].sort(([a], [b]) => a.localeCompare(b))) {
+      const parent = family ? document.createElement('optgroup') : category;
+      if (family) {
+        parent.label = family;
+        if (contexts.size > 1) parent.append(new Option('All ' + family, 'category:' + family));
+      }
+      for (const [id, label] of [...contexts].sort((a, b) => a[1].localeCompare(b[1]))) {
+        parent.append(new Option(label, 'context:' + id));
+      }
+      if (family) category.append(parent);
+    }
+    category.value = prev;
+    if (category.selectedIndex < 0) category.value = '';
   }
 
   function showChoices() {
@@ -202,6 +248,8 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     const ranks = [new Map(), new Map(), new Map(), new Map()];
     let count = 0;
     for (const { action, label, direct, searchable } of catalog) {
+      if (category.value && category.value !== 'context:' + action.context &&
+          category.value !== 'category:' + action.categoryLabel) continue;
       if (!words.every((word) => searchable.includes(word))) continue;
       const rank = words.every(word => label.includes(word)) ? 0 : words.every(word => direct.includes(word)) ? 1
         : words.some(word => direct.includes(word)) ? 2 : 3;
@@ -222,7 +270,8 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
       state.busy || !state.actions ? 'Reading the action catalog…' : 'No game actions available.');
     matchCount.textContent = count === 1 ? '1 action' : count + ' actions';
     clearSearch.hidden = !search.value;
-    showPreview();
+    if (browser.open) useAction.disabled = !selectedAction();
+    else showPreview();
   }
 
   function showControl() {
@@ -387,7 +436,8 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     undo.hidden = !onUndo;
     undo.disabled = !state.changes.length || Boolean(pending || state.busy);
     controlFirst.disabled = actionFirst.disabled = chooseDestination.disabled = Boolean(pending || state.busy);
-    search.disabled = choices.disabled = Boolean(pending || state.busy);
+    category.disabled = search.disabled = choices.disabled = Boolean(pending || state.busy);
+    browse.disabled = category.disabled || !catalog.length;
     back.disabled = Boolean(pending);
     if (dialog.open && dialog.dataset.kind === 'save') showSaveDestination();
     else confirm.disabled = Boolean(pending);
@@ -588,8 +638,56 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     choices.selectedIndex = -1;
     showChoices();
     choices.scrollTop = 0;
-    if (previous) onPick?.(null);
+    if (previous && !browser.open) onPick?.(null);
   }
+  function pickChoice() {
+    const picked = selectedAction();
+    if (browser.open) { useAction.disabled = !picked; return; }
+    status.textContent = '';
+    onPick?.(picked || null);
+    showPreview();
+  }
+  browse.addEventListener('click', () => {
+    beforeBrowse = { query: search.value, category: category.value, key: choices.value, offset: choices.scrollTop };
+    browse.hidden = true;
+    category.size = 14;
+    browser.insertBefore(picker, browserFoot);
+    useAction.disabled = !selectedAction();
+    browser.showModal();
+    search.focus();
+  });
+  function finishBrowse(accept) {
+    if (!browser.open) return;
+    const picked = selectedAction();
+    if (accept && !picked) return;
+    browser.close();
+    category.size = 1;
+    browse.hidden = false;
+    actionPane.prepend(picker);
+    if (accept) {
+      onPick?.(picked);
+    } else if (beforeBrowse) {
+      search.value = beforeBrowse.query;
+      category.value = beforeBrowse.category;
+      showChoices();
+      choices.value = beforeBrowse.key;
+      choices.scrollTop = beforeBrowse.offset;
+    }
+    beforeBrowse = null;
+    showPreview();
+    (accept && !assign.disabled ? assign : browse).focus({ preventScroll: true });
+  }
+  browser.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); finishBrowse(false); }
+  }, true);
+  browser.addEventListener('cancel', event => { event.preventDefault(); finishBrowse(false); });
+  cancelBrowse.addEventListener('click', () => finishBrowse(false));
+  useAction.addEventListener('click', () => finishBrowse(true));
+  choices.addEventListener('dblclick', () => finishBrowse(true));
+  choices.addEventListener('keydown', event => {
+    if (browser.open && event.key === 'Enter') { event.preventDefault(); finishBrowse(true); }
+  });
+  category.addEventListener('change', changeQuery);
   search.addEventListener('input', changeQuery);
   clearSearch.addEventListener('click', () => { search.value = ''; changeQuery(); search.focus(); });
   search.addEventListener('keydown', (event) => {
@@ -597,10 +695,9 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     event.preventDefault();
     if (choices.selectedIndex < 0) choices.selectedIndex = 0;
     choices.focus();
-    onPick?.(selectedAction() || null);
-    showPreview();
+    pickChoice();
   });
-  choices.addEventListener('change', () => { status.textContent = ''; onPick?.(selectedAction() || null); showPreview(); });
+  choices.addEventListener('change', pickChoice);
   assign.addEventListener('click', async () => {
     if (assign.disabled) return;
     const action = selectedAction(), control = state.control;
@@ -631,7 +728,9 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     Object.assign(state, next);
     host.hidden = !state.editing;
     if (entering || leaving || flowChanges) {
+      if (browser.open) finishBrowse(false);
       search.value = '';
+      category.value = '';
       if (entering || leaving) name.value = '';
       choices.selectedIndex = -1;
       status.textContent = '';
@@ -645,7 +744,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     if (entering || flowChanges || newControl) scroll.scrollTop = 0;
     if (catalogChanges) setCatalog();
     if (entering || flowChanges || catalogChanges || catalogStatusChanges) showChoices();
-    if (Object.hasOwn(next, 'pickedAction')) choices.value = next.pickedAction ? keyFor(next.pickedAction) : '';
+    if (!browser.open && Object.hasOwn(next, 'pickedAction')) choices.value = next.pickedAction ? keyFor(next.pickedAction) : '';
     if (entering || flowChanges || controlChanges || Object.hasOwn(next, 'pickedAction')) showControl();
     if (entering || draftChanges) showDraft();
     buttons();
@@ -658,6 +757,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
       toggle.removeEventListener('click', handleToggle);
       if (dialog.open) dialog.close();
       handleDialogClose();
+      browser.remove();
       dialog.remove();
       host.replaceChildren();
     },

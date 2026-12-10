@@ -58,7 +58,9 @@ export function createCompactLabels(host, edit, devices) {
     if (!popup.contains(event.target) && !expanded.chip.contains(event.target)) close();
   }
   function escape(event) {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
+    if (event.key === 'Escape' && !event.target.closest?.('dialog[open]')) {
+      event.preventDefault(); event.stopPropagation(); close(true);
+    }
   }
 
   function populate(row) {
