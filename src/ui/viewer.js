@@ -787,7 +787,7 @@ async function openDuoSettings(layoutId = null) {
   root.append(loadingNote);
   const matchingLayout = typeof layoutId === 'string';
   const ids = matchingLayout ? [layoutId] : sourceId.startsWith('export:') ? ['active', sourceId] : ['active'];
-  const sources = await Promise.allSettled(ids.map(id => window.viewer.profile(id)));
+  const sources = await Promise.allSettled(ids.map(id => window.viewer.inspectProfile(id)));
   if (!loadingNote.isConnected || !$('picker').open) return;
   loadingNote.textContent = 'Match each hand to its saved Star Citizen joystick slot. You can do this with the sticks disconnected.';
   const fields = [];

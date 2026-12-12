@@ -296,13 +296,13 @@ async function readSource(livePath, profilePath, catalog, pedalAxes) {
   const file = isBuiltin ? profilePath : path.resolve(livePath, profilePath || active);
   const kind = isBuiltin ? 'builtin' : path.relative(active, file) === '' ? 'active' : 'export';
   const source = { kind, path: file, livePath, build: await buildVersion(livePath), name: '', modifiedAt: null, revision: null };
-  let root, profile;
+  let root, profile, bytes;
   if (kind !== 'builtin') {
     const stat = await optionalStat(file);
     if (!stat && kind === 'active') return { source: { ...source, kind: 'blank', name: 'No active game profile' }, profile: null };
     if (!stat) throw new Error('The selected game profile no longer exists.');
     source.modifiedAt = stat.mtime.toISOString();
-    const bytes = await readLimited(file, 16 * 1024 * 1024);
+    bytes = await readLimited(file, 16 * 1024 * 1024);
     source.revision = crypto.createHash('sha256').update(bytes).digest('hex');
     root = readXml(bytes);
     if (root.tag !== 'ActionMaps' && root.tag !== 'ActionProfiles') throw new Error('Expected a Star Citizen action mapping.');
@@ -311,18 +311,19 @@ async function readSource(livePath, profilePath, catalog, pedalAxes) {
   if (isBuiltin) {
     const packed = catalog.builtins.get(profilePath);
     if (!packed) throw new Error('This game preset is unavailable in the installed game data.');
-    root = readXml(packed.bytes);
+    bytes = packed.bytes;
+    root = readXml(bytes);
     profile = nodes(root, 'ActionProfiles')[0] || root;
     source.revision = packed.revision;
   }
   source.name = isBuiltin ? presets[profilePath].name : profile.attrs.profileName || path.basename(file);
-  return { source, profile, root };
+  return { source, profile, root, bytes };
 }
 
-async function loadProfile({ livePath, profilePath, pedalAxes }) {
+async function loadProfile({ livePath, profilePath, pedalAxes, captureSnapshot }) {
   livePath = path.resolve(livePath);
   const catalog = await catalogFor(livePath);
-  const { source, profile } = await readSource(livePath, profilePath, catalog, pedalAxes);
+  const { source, profile, bytes } = await readSource(livePath, profilePath, catalog, pedalAxes);
   if (!profile) {
     const missing = catalog.gameDataFound ? 'active-profile' : 'game-data';
     return { source: { ...source, missing }, devices: [], bindings: [],
@@ -336,6 +337,9 @@ async function loadProfile({ livePath, profilePath, pedalAxes }) {
   const { devices, bindings } = readRig(profile, profilePath, definitions);
   const unknown = [...devices.values()].filter(d => d.device === 'unknown');
   if (unknown.length) diagnostics.push('Unidentified saved joystick slots: ' + unknown.map(d => d.slot).join(', ') + '.');
+  // Keep the exact file used to build the preview. Saving mutates XML nodes, so
+  // each copy or retry must start from the original bytes, even during a game save.
+  if (bytes) captureSnapshot?.({ source, bytes, catalog });
   return { source, devices: [...devices.values()], bindings, diagnostics };
 }
 
@@ -363,14 +367,33 @@ async function listActions({ livePath, profilePath }) {
 /** Save an importable named export, optionally replacing a reviewed named layout. */
 async function saveLayout(options) {
   const livePath = path.resolve(options.livePath);
-  const catalog = await catalogFor(livePath);
-  const { profile, source } = options.blank ? { profile: null, source: { kind: 'blank' } } :
-    await readSource(livePath, options.profilePath, catalog, options.pedalAxes);
-  if (source.kind === 'starter' && !source.canSave) {
+  const snapshot = options.snapshot;
+  let profile = null, source = { kind: 'blank' };
+  let catalog;
+  // The running game may rewrite its active file even while we are replacing
+  // a different, reviewed export. The destination still has its own revision check.
+  if (snapshot && !options.blank && (!options.overwrite || snapshot.source.kind === 'active')) {
+    const file = isGamePreset(options.profilePath) ? options.profilePath : path.resolve(livePath, options.profilePath || activeRelative);
+    if (snapshot.source.livePath !== livePath || snapshot.source.path !== file ||
+        snapshot.source.revision !== options.expectedRevision) {
+      throw new Error('The open layout does not match this draft.');
+    }
+    source = snapshot.source;
+    catalog = snapshot.catalog;
+    const root = readXml(snapshot.bytes);
+    profile = nodes(root, 'ActionProfiles')[0] || root;
+  } else {
+    catalog = await catalogFor(livePath);
+    if (!options.blank) ({ profile, source } = await readSource(livePath, options.profilePath, catalog, options.pedalAxes));
+  }
+  if (source.kind === 'starter' && !source.canSave && !options.exportPath) {
     throw new Error('Choose the Star Citizen LIVE folder with its installed action catalog before saving a starter layout.');
   }
+  if (source.kind === 'starter' && options.exportPath && !source.canSave) {
+    catalog = { definitions: definitionsForStarter(options.profilePath) };
+  }
   if (!options.blank && options.expectedRevision !== undefined && options.expectedRevision !== source.revision) {
-    throw new Error('The source profile changed on disk. Reload it before saving.');
+    throw new Error('The source profile changed on disk. Your edits are still here. Enter a new name to save a separate copy.');
   }
   const registry = profile ? readRig(profile, source.path, catalog.definitions).devices : new Map();
   return writeLayout({ ...options, livePath, profile, catalog, deviceRole, registry });

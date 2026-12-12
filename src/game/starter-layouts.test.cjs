@@ -47,6 +47,11 @@ test('bundled flight layouts identify each hand and offer editable actions witho
     assert.equal(boost.label, 'Boost');
     assert.equal((await listActions(options)).length, starterDefinitions.size);
     await assert.rejects(saveLayout({ ...options, name: 'Flight', expectedRevision: preview.source.revision }), /Choose.*LIVE/);
+    const exportPath = path.join(path.dirname(livePath), source.manufacturer + '.xml');
+    await saveLayout({ ...options, name: 'Flight', exportPath, expectedRevision: preview.source.revision,
+      edits: [{ context: boost.context, action: boost.action, slot: boost.slot, previous: boost, input: 'button31' }] });
+    const external = await loadProfile({ livePath, profilePath: exportPath });
+    assert.equal(external.bindings.find(row => row.action === boost.action).input, 'button31');
     await assert.rejects(applyNextLaunch(options, () => true), /Choose a saved layout/);
   }
   await assert.rejects(fs.stat(livePath), { code: 'ENOENT' });

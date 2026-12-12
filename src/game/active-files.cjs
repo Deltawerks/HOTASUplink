@@ -48,7 +48,7 @@ async function checkGameClosed() {
     const { stdout } = await execute(await probePath, [], { windowsHide: true, timeout: 5000, maxBuffer: 1024 });
     status = stdout.trim();
   } catch { /* Treat unavailable or interrupted process enumeration as unknown. */ }
-  if (status === 'running') throw new Error('Close Star Citizen before applying or restoring bindings.');
+  if (status === 'running') throw new Error('While playing, load a saved profile from Control Profiles in Star Citizen. Close the game to apply or restore bindings here.');
   if (status !== 'closed') throw new Error('Could not confirm Star Citizen is closed. Check again before applying or restoring bindings.');
 }
 

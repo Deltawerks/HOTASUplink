@@ -285,7 +285,31 @@ async function publishLayout(livePath, filename, text, overwrite) {
   return target;
 }
 
-async function writeLayout({ livePath, name, profile, blank, devices = [], edits = [], catalog, deviceRole, registry, overwrite }) {
+async function publishExternal(file, text) {
+  const filename = path.basename(file);
+  checkLayoutFilename(filename);
+  if (/^actionmaps\.xml$/i.test(filename)) throw new Error('Choose a different filename. Star Citizen uses actionmaps.xml for its active profile.');
+  // The native picker can point at another installation or a removable drive.
+  // Create a fresh file exclusively, without relying on hard-link support.
+  let handle;
+  try {
+    handle = await fs.open(file, 'wx');
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('That XML already exists. Choose a new filename for the export.');
+    throw error;
+  }
+  try {
+    try { await handle.writeFile(text, 'utf8'); await handle.sync(); }
+    finally { await handle.close(); }
+  } catch (error) {
+    await fs.rm(file, { force: true });
+    throw error;
+  }
+  return { path: file, filename };
+}
+
+async function writeLayout({ livePath, name, profile, blank, devices = [], edits = [], catalog, deviceRole, registry, overwrite, exportPath }) {
+  if (exportPath && overwrite) throw new Error('Choose one layout destination.');
   if (overwrite != null) {
     checkLayoutFilename(overwrite.filename);
     if (typeof overwrite.expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(overwrite.expectedRevision)) {
@@ -344,6 +368,7 @@ async function writeLayout({ livePath, name, profile, blank, devices = [], edits
   }
   const filename = overwrite?.filename ?? 'layout_' + name + '_exported.xml';
   const text = serializeXml(root);
+  if (exportPath) return publishExternal(exportPath, text);
   const result = await publishLayout(livePath, filename, text, overwrite);
   const revision = crypto.createHash('sha256').update(text, 'utf8').digest('hex');
   return { name, path: result, filename, revision, sourceId: 'export:' + filename };

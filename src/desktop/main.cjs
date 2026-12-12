@@ -157,7 +157,18 @@ function sourceOptions(id) {
     throw new Error('Invalid layout filename.');
   return { livePath, profilePath: path.join(livePath, mappingDirectory, filename) };
 }
-ipcMain.handle('viewer:profile', (_event, id = 'active', pedalAxes) => loadProfile({ ...sourceOptions(id), pedalAxes }));
+let openSnapshot = null;
+let profileRequest = 0;
+ipcMain.handle('viewer:profile', async (_event, id = 'active', pedalAxes, inspectOnly) => {
+  const options = { ...sourceOptions(id), pedalAxes };
+  // The stick-matching dialog inspects other files without changing the editor.
+  if (inspectOnly) return loadProfile(options);
+  const request = ++profileRequest;
+  let snapshot = null;
+  const preview = await loadProfile({ ...options, captureSnapshot: value => { snapshot = value; } });
+  if (request === profileRequest) openSnapshot = snapshot;
+  return preview;
+});
 ipcMain.handle('viewer:actions', (_event, id) => listActions(sourceOptions(id)));
 ipcMain.handle('viewer:verify-layout', (_event, id, expectedRevision, scope) => {
   if (typeof id !== 'string' || !id.startsWith('export:')) throw new Error('Choose a saved layout to check.');
@@ -184,12 +195,27 @@ ipcMain.handle('viewer:layout-revision', (_event, id, installation) => {
   requireInstallation(installation);
   return namedLayoutRevision(livePath, exportFilename(id));
 });
-ipcMain.handle('viewer:save-layout', (_event, { source, expectedRevision, name, edits, devices, emptySource, installation, overwrite, pedalAxes }) => {
+ipcMain.handle('viewer:save-layout', (_event, { source, expectedRevision, name, edits, devices, emptySource, installation, overwrite, pedalAxes, external }) => {
   if (installation !== undefined || overwrite) requireInstallation(installation);
   const options = sourceOptions(source);
   if (emptySource && source === 'active') options.blank = true;
   if (overwrite) options.overwrite = { filename: exportFilename(overwrite.sourceId), expectedRevision: overwrite.expectedRevision };
-  return writeProfile(() => saveLayout({ ...options, expectedRevision, name, edits, devices, pedalAxes }));
+  const snapshot = openSnapshot?.source.revision === expectedRevision ? openSnapshot : null;
+  return writeProfile(async () => {
+    if (external) {
+      if (overwrite) throw new Error('Choose one layout destination.');
+      const result = await dialog.showSaveDialog(window, {
+        title: 'Export a new Star Citizen layout',
+        defaultPath: 'layout_My controls_exported.xml',
+        filters: [{ name: 'Star Citizen layout', extensions: ['xml'] }],
+      });
+      if (result.canceled || !result.filePath) return null;
+      options.exportPath = result.filePath;
+      const filename = path.basename(result.filePath);
+      name = /^layout_(.+)_exported\.xml$/i.exec(filename)?.[1] || filename.replace(/\.xml$/i, '');
+    }
+    return saveLayout({ ...options, snapshot, expectedRevision, name, edits, devices, pedalAxes });
+  });
 });
 ipcMain.handle('viewer:next-launch-status', async () => {
   const installation = livePath;

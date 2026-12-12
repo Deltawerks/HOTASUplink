@@ -203,7 +203,7 @@ export function createEditSession({ context, redraw, onMode, onSaved }) {
     redraw();
   }
 
-  async function save(name, overwrite) {
+  async function save(name, overwrite, external = false) {
     if (saving) throw new Error('A layout is already being saved.');
     const { profile, sourceId, livePath } = context();
     saving = true;
@@ -212,7 +212,7 @@ export function createEditSession({ context, redraw, onMode, onSaved }) {
     let result;
     try {
       result = await window.viewer.saveLayout({
-        name, source: sourceId, installation: livePath, expectedRevision: profile.source.revision,
+        name, external, source: sourceId, installation: livePath, expectedRevision: profile.source.revision,
         ...(profile.source.pedalAxes ? { pedalAxes: profile.source.pedalAxes } : {}),
         ...(overwrite ? { overwrite } : {}),
         emptySource: profile.source.kind === 'blank',
@@ -222,8 +222,10 @@ export function createEditSession({ context, redraw, onMode, onSaved }) {
       saving = false;
       render();
     }
-    close();
-    await onSaved(result);
+    if (!external) {
+      close();
+      await onSaved(result);
+    }
     return result;
   }
 

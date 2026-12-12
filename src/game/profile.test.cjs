@@ -285,6 +285,56 @@ test('named exports preserve other controls, metadata, modifiers, comments, alte
   ] }), /which existing/);
 });
 
+test('a running game can rewrite the active file while a draft is exported, retried and saved', async t => {
+  const { livePath, put } = await fixture(t);
+  const original = '<ActionMaps><ActionProfiles profileName="default">' +
+    '<options type="joystick" instance="2" Product="T.16000M"/>' +
+    '<actionmap name="flight"><action name="landing"><rebind input="js2_button5"/>' +
+    '<rebind input="kb1_k"/></action></actionmap></ActionProfiles></ActionMaps>';
+  const active = await put('user/client/0/Profiles/default/actionmaps.xml', original);
+  let snapshot;
+  const opened = await loadProfile({ livePath, captureSnapshot: value => { snapshot = value; } });
+  const draft = { livePath, snapshot, expectedRevision: opened.source.revision, name: 'Flying',
+    edits: [{ context: 'flight', action: 'landing', previous: { slot: 2, input: 'button5' }, slot: 2, input: 'button7' }] };
+  const exportPath = path.join(livePath, 'Flying.xml');
+  await fs.writeFile(active, '<ActionMaps>');
+  await saveLayout({ ...draft, exportPath });
+  const exported = await fs.readFile(exportPath, 'utf8');
+  assert.match(exported, /js2_button7/);
+  assert.match(exported, /kb1_k/);
+  assert.equal(await fs.readFile(active, 'utf8'), '<ActionMaps>');
+  await assert.rejects(saveLayout({ ...draft, exportPath }), /already exists/);
+  await assert.rejects(saveLayout({ ...draft, exportPath: active }), /active profile/);
+  await assert.rejects(saveLayout({ ...draft, expectedRevision: 'wrong' }), /does not match/);
+  await assert.rejects(saveLayout({ ...draft, profilePath: exportPath }), /does not match/);
+  const current = original.replace('button5', 'button10').replace('kb1_k', 'kb1_j');
+  await fs.writeFile(active, current);
+  const saved = await saveLayout(draft);
+  assert.equal(await fs.readFile(saved.path, 'utf8'), exported);
+  assert.equal(await fs.readFile(active, 'utf8'), current);
+  assert.equal(await fs.readFile(exportPath, 'utf8'), exported);
+  const overwrite = { filename: saved.filename, expectedRevision: saved.revision };
+  await fs.writeFile(saved.path, '<ActionMaps profileName="other"/>');
+  await assert.rejects(saveLayout({ ...draft, overwrite }), /saved layout changed/);
+  assert.equal(await fs.readFile(saved.path, 'utf8'), '<ActionMaps profileName="other"/>');
+});
+
+test('a changed named layout can be rescued under a new name without overwriting the newer file', async t => {
+  const { livePath, put } = await fixture(t);
+  const file = await put('user/client/0/Controls/Mappings/Pair.xml',
+    '<ActionMaps profileName="Pair"><actionmap name="flight"><action name="landing"><rebind input="js1_button8"/></action></actionmap></ActionMaps>');
+  let snapshot;
+  const opened = await loadProfile({ livePath, profilePath: file, captureSnapshot: value => { snapshot = value; } });
+  const current = '<ActionMaps profileName="Changed"/>';
+  await fs.writeFile(file, current);
+  const draft = { livePath, profilePath: file, expectedRevision: opened.source.revision, snapshot, name: 'Pair',
+    edits: [{ context: 'flight', action: 'landing', slot: 1, input: 'button9', previous: { slot: 1, input: 'button8' } }] };
+  await assert.rejects(saveLayout({ ...draft, overwrite: { filename: 'Pair.xml', expectedRevision: draft.expectedRevision } }), /new name/);
+  const saved = await saveLayout({ ...draft, name: 'Separate' });
+  assert.match(await fs.readFile(saved.path, 'utf8'), /js1_button9/);
+  assert.equal(await fs.readFile(file, 'utf8'), current);
+});
+
 test('a named layout can be saved in place, copied and explicitly saved over another export', async t => {
   const { livePath, put } = await fixture(t);
   const directory = 'user/client/0/Controls/Mappings/';

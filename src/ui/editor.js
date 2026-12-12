@@ -167,10 +167,17 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   status.setAttribute('role', 'status');
   const bottom = node('div', 'editor-bottom');
   const undo = button('Undo last', 'text-button', 'editor-undo');
-  const save = button('Save layout for Star Citizen…', 'editor-primary', 'editor-save');
+  const save = button('Save game profile…', 'editor-primary', 'editor-save');
+  save.title = 'Save a profile to Star Citizen’s Controls/Mappings folder, even while playing';
+  const exportXml = button('Export XML…', 'editor-secondary', 'editor-export');
+  exportXml.title = 'Save a separate XML file in a folder you choose and keep editing';
+  const saveActions = node('div', 'editor-save-actions');
+  saveActions.append(save, exportXml);
+  const exportStatus = node('p', 'editor-export-status');
+  exportStatus.setAttribute('role', 'status');
   const draftTools = node('div', 'editor-draft-tools');
   draftTools.append(draftTitle, undo);
-  bottom.append(draftTools, save);
+  bottom.append(draftTools, saveActions, exportStatus);
   draft.append(changeDetails, status);
   const scroll = node('div', 'editor-scroll');
   scroll.append(actionPane, review, targetPane, draft);
@@ -195,6 +202,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   name.setAttribute('list', suggestions.id);
   field.append(name);
   const location = node('p', 'editor-path');
+  const saveHint = node('p', 'editor-dialog-summary', 'You can save while playing. Load this profile in Star Citizen under Control Profiles, or apply it here after closing the game.');
   const error = node('p', 'editor-form-error');
   error.setAttribute('role', 'alert');
   const controls = node('div', 'editor-dialog-buttons');
@@ -202,7 +210,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   const confirm = button('', 'editor-primary');
   confirm.type = 'submit';
   controls.append(back, confirm);
-  form.append(summary, field, suggestions, location, error, controls);
+  form.append(summary, field, suggestions, location, saveHint, error, controls);
   dialog.append(dialogHead, form);
   document.body.append(dialog);
 
@@ -432,7 +440,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   function buttons() {
     toggle.disabled = Boolean(pending || state.busy);
     cancel.disabled = Boolean(pending || state.busy);
-    save.disabled = Boolean(pending || state.busy);
+    save.disabled = exportXml.disabled = Boolean(pending || state.busy);
     undo.hidden = !onUndo;
     undo.disabled = !state.changes.length || Boolean(pending || state.busy);
     controlFirst.disabled = actionFirst.disabled = chooseDestination.disabled = Boolean(pending || state.busy);
@@ -460,7 +468,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     const matches = matchingSaveTargets();
     const target = matches[0];
     const current = target && target.id === currentSave?.id;
-    dialogTitle.textContent = replacement ? 'Replace saved layout?' : 'Save layout';
+    dialogTitle.textContent = replacement ? 'Replace saved layout?' : 'Save game profile';
     field.hidden = Boolean(replacement);
     back.textContent = replacement ? 'Back' : 'Cancel';
     if (replacement) {
@@ -476,8 +484,8 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
       summary.textContent = target.filename + ' already exists. Review the replacement before saving.';
       confirm.textContent = 'Review replacement';
     } else {
-      summary.textContent = 'Save a named copy of ' + (state.sourceName || 'this layout') + '.';
-      confirm.textContent = 'Save new layout';
+      summary.textContent = 'Save the layout you opened plus your edits as a separate profile. Later in-game changes stay in the original.';
+      confirm.textContent = 'Save new profile';
     }
     confirm.disabled = Boolean(pending || matches.length > 1 || (loadingTargets && (!current || nameEdited)));
   }
@@ -519,6 +527,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     const changeText = count === 1 ? '1 staged change' : count + ' staged changes';
     name.required = saving;
     field.hidden = !saving;
+    saveHint.hidden = !saving;
     location.hidden = !saving || !state.saveLocation;
     location.textContent = state.saveLocation || '';
     error.textContent = '';
@@ -711,6 +720,25 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     finally { pending = false; buttons(); }
   });
   save.addEventListener('click', () => { if (!dialog.open) openDialog('save'); });
+  exportXml.addEventListener('click', async () => {
+    if (pending || state.busy) return;
+    pending = true;
+    exportStatus.textContent = '';
+    exportStatus.title = '';
+    buttons();
+    try {
+      const result = await onSave(null, null, true);
+      if (result) {
+        exportStatus.textContent = 'Exported ' + result.filename + ' · Draft still open';
+        exportStatus.title = result.path;
+      }
+    } catch (err) {
+      exportStatus.textContent = messageFor(err);
+    } finally {
+      pending = false;
+      buttons();
+    }
+  });
   undo.addEventListener('click', async () => {
     try { await onUndo?.(); status.textContent = ''; } catch (err) { report(err); }
   });
@@ -731,7 +759,10 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
       if (browser.open) finishBrowse(false);
       search.value = '';
       category.value = '';
-      if (entering || leaving) name.value = '';
+      if (entering || leaving) {
+        name.value = '';
+        exportStatus.textContent = '';
+      }
       choices.selectedIndex = -1;
       status.textContent = '';
       if (leaving && dialog.open) dialog.close();

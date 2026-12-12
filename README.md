@@ -64,7 +64,12 @@ If the bindings look unfamiliar, open **Profile details** to see which installat
 1. Choose **Edit layout**. With **Control first**, click or press a physical control, then search for a game action or choose a **Category**. **Browse actions…** opens a larger window with categories alongside the action list. Choose **Use selected action** to return to the editor. With **Action first**, pick the action first, then click or press its destination control.
 2. Select a search result, then click **Replace assignment** directly below the results to stage it on an occupied control. On an empty control, click **Assign** or **Add input**. The preview below the button shows the gesture and any assignments the change will clear.
 3. To clear a binding on its own, find **Current assignments** below the search area in **Control first** and click **Remove** beside the binding. If the app asks for a joystick slot, choose it under **Joystick routing**. **Undo last** reverses the last staged change.
-4. Choose **Save layout for Star Citizen…**. When editing a saved layout, its name is already filled in. Choose **Save changes** to update that file, or enter a new name to save a copy. If you choose a different existing layout, review its name and confirm the replacement. You can also give a game preset or an Uplink starter a name and save a copy without editing it. The named XML goes in `USER/Client/0/Controls/Mappings` under the selected game installation. To use it in the game, follow the next step below.
+4. Choose **Save game profile…**, enter a new name, and click **Save new profile**. Uplink writes an XML file to `USER/Client/0/Controls/Mappings`. You can do this while playing. The copy contains the layout you opened plus your edits. Any changes Star Citizen saved after you opened it stay in the active profile.
+5. To use the profile now, open **Options → Keybindings → Joystick / HOTAS → Advanced Controls Customization → Control Profiles** in Star Citizen and select it. To use it next time, close the game and choose **Apply for next launch** in Uplink.
+
+When editing an existing saved profile, choose **Save changes** to update it. If that file has changed on disk, enter a new name to keep both versions. You can also select a different saved layout and confirm its replacement.
+
+For a separate file anywhere on your PC, choose **Export XML…** and pick a new filename. Your draft stays open so you can keep editing or save it to the game folder.
 
 ## Apply a preset and switch back
 
@@ -74,7 +79,7 @@ Apply matches the selected setup's controllers to the active game profile, inclu
 
 Before each change, HOTAS Uplink saves a dated copy of the entire active `actionmaps.xml` in `USER/Client/0/Profiles/default/HOTAS-Uplink-backups` under the selected installation. To switch back, close the game, open the layout picker, and choose **Restore previous bindings…** under **Binding backup**. Choose the backup you want and confirm. Restoring brings back all control settings in that snapshot, including keyboard or mouse settings you may have changed since.
 
-While the game is running, you can still save a named layout and import it under Star Citizen's **Options → Keybindings → Joystick / HOTAS → Advanced Controls Customization → Control Profiles**. After the game saves its settings, **Check active bindings** compares your named layout with the active bindings on disk. [RSI profile import guide](https://support.robertsspaceindustries.com/hc/en-us/articles/360000183328-Create-export-and-import-custom-profiles)
+After the game saves its settings, **Check active bindings** compares your named layout with the active bindings on disk. [RSI profile import guide](https://support.robertsspaceindustries.com/hc/en-us/articles/360000183328-Create-export-and-import-custom-profiles)
 
 ## Run from source
 
