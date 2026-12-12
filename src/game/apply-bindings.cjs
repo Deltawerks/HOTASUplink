@@ -20,6 +20,24 @@ function documentText(root) {
   return original.slice(0, root.xml.start) + serializeXml(root).slice(0, -1) + original.slice(root.xml.end);
 }
 
+// Both the catalog and the merge index use "context/action" keys. Validate the
+// XML itself because an explicit clear or unbound action has no effective row.
+function assertActionNames(definitions, ...profiles) {
+  function check(name) {
+    if (name?.includes('/')) throw new Error('Action map and action names containing “/” cannot be compared or applied safely.');
+  }
+  for (const { context, action } of definitions.values()) {
+    check(context);
+    check(action);
+  }
+  for (const profile of profiles) {
+    for (const group of children(profile, 'actionmap')) {
+      check(group.attrs.name);
+      for (const node of children(group, 'action')) check(node.attrs.name);
+    }
+  }
+}
+
 function indexProfile(profile) {
   const groups = new Map(), actions = new Map(), slots = new Set();
   for (const opt of children(profile, 'options').filter(opt => opt.attrs.type === 'joystick')) {
@@ -132,7 +150,7 @@ function collectInputs(node, inputs) {
 
 // Modifier declarations affect an entire device. Keep shared declarations intact and
 // reject conflicting ones rather than unexpectedly changing chords on other devices.
-function mergeModifiers(active, preset, routes, targetSlots, route, independentInputs, appliedInputs) {
+function mergeModifiers(active, preset, routes, targetSlots, route, independentInputs, appliedInputs, partial) {
   const liveNodes = children(active, 'modifiers'), savedNodes = children(preset, 'modifiers');
   if (liveNodes.length > 1 || savedNodes.length > 1) throw new Error('Multiple modifier tables are unsupported.');
   const live = liveNodes[0], saved = savedNodes[0];
@@ -154,6 +172,7 @@ function mergeModifiers(active, preset, routes, targetSlots, route, independentI
   }
   const current = (live?.children || []).filter(row => targetSlots.has(slotOf(row.attrs.input)));
   if (signatures(current) === signatures(additions)) return;
+  if (partial) throw new Error('Applying individual actions cannot change joystick modifiers.');
   for (const row of current) {
     if (!additions.some(newRow => JSON.stringify(shape(newRow)) === JSON.stringify(shape(row))) &&
         independentInputs.has(row.attrs.input.toLowerCase())) {
@@ -168,10 +187,11 @@ function mergeModifiers(active, preset, routes, targetSlots, route, independentI
 /** Build a replacement active document in memory. Only represented sticks' key bindings
  * and joystick modifiers move. The active game's hardware identities, inversion, curves,
  * calibration, keyboard/mouse/gamepad bindings and other peripherals stay in that document. */
-function mergeJoystickBindings({ activeRoot, presetProfile, definitions, activeDevices, presetDevices, scope }) {
+function mergeJoystickBindings({ activeRoot, presetProfile, definitions, activeDevices, presetDevices, scope, actionIds }) {
   if (!definitions?.size) throw new Error('The installed action catalog is required to apply joystick bindings.');
   const root = readXml(Buffer.from(documentText(activeRoot)));
   const active = profileIn(root), preset = profileIn(presetProfile);
+  assertActionNames(definitions, active, preset);
   const current = indexProfile(active), saved = indexProfile(preset);
   const { routes, targetSlots } = routesFor(presetDevices, activeDevices, scope, preset);
   function route(slot) {
@@ -185,6 +205,7 @@ function mergeJoystickBindings({ activeRoot, presetProfile, definitions, activeD
 
   const expected = new Map(), independentInputs = new Set(), appliedInputs = new Set();
   for (const id of new Set([...definitions.keys(), ...current.actions.keys(), ...saved.actions.keys()])) {
+    if (actionIds && !actionIds.has(id)) continue;
     const def = definitions.get(id), source = saved.actions.get(id), destination = current.actions.get(id);
     const { context, action } = def || source || destination;
     const original = destination?.node.children.filter(isJoystickBinding) || [];
@@ -240,7 +261,7 @@ function mergeJoystickBindings({ activeRoot, presetProfile, definitions, activeD
     if (useOverride && !wanted.length) replacements.push(element('rebind', { input: 'js' + [...targetSlots][0] + '_ ' }));
     node.children = node.children.filter(row => !isJoystickBinding(row)).concat(replacements);
   }
-  mergeModifiers(active, preset, routes, targetSlots, route, independentInputs, appliedInputs);
+  mergeModifiers(active, preset, routes, targetSlots, route, independentInputs, appliedInputs, Boolean(actionIds));
   const text = documentText(root);
   const result = indexProfile(profileIn(readXml(Buffer.from(text))));
   for (const [id, intended] of expected) {
@@ -254,4 +275,4 @@ function mergeJoystickBindings({ activeRoot, presetProfile, definitions, activeD
   return text;
 }
 
-module.exports = { mergeJoystickBindings, routesFor };
+module.exports = { mergeJoystickBindings, routesFor, assertActionNames };

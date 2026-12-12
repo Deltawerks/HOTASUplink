@@ -60,6 +60,14 @@ If the bindings look unfamiliar, open **Profile details** to see which installat
 - In **Quick view**, zoom in on the SEM mode dial to see positions **1–4** and assign an action to any position. To make B3 or another button send different inputs as you turn the dial, configure the dial as a **Modal Switch** and the button as **ButtonM** in VKBDevCfg.
 - Open **Input monitor** to compare the devices Star Citizen saved with the devices Windows sees. Under **Test the SEM mode dial**, press the same button at each position to see the button numbers your controller sends.
 
+## Before you fly
+
+Open the layout you want to use. Check the name at the top of the window. A **starter** shows example bindings. Choose **Load game bindings… → Active game profile** to check what Star Citizen last saved to disk.
+
+- **Preflight** shows connected devices, joystick slots and the six main flight axes. With the game closed, choose **Start input test** and follow the prompts. It checks the inputs Windows reports. If both sticks have the same name, identify their hands in **Settings**.
+- **Practice** prompts you to find an action on your own controls. Press the button, pick a control on the model or choose an answer in the panel. **Show me** locates it. You can retry misses or use **Edit drill…** to share a list of actions with a friend. Each pilot sees their own bindings. Practice leaves game files untouched. Close the game before using physical inputs so it won't respond too.
+- **Reference sheet → Pinned actions** keeps the bindings you want on a second monitor. Use **Choose actions…** to set your list and **A− / A+** to resize the text. Select a button on a card to see it in 3D. Uplink remembers your choices per controller setup and looks up the buttons again when you change layouts. The 3D view pauses while the cards are on screen.
+
 ## Edit and save a layout
 
 1. Choose **Edit layout**. With **Control first**, click or press a physical control, then search for a game action or choose a **Category**. **Browse actions…** opens a larger window with categories alongside the action list. Choose **Use selected action** to return to the editor. With **Action first**, pick the action first, then click or press its destination control.
@@ -75,6 +83,8 @@ When editing an existing saved profile, choose **Save changes** to update it. If
 For a separate file anywhere on your PC, choose **Export XML…** and pick a new filename, such as `Flight & mining (2).xml`. Your draft stays open so you can keep editing or save it to the game folder.
 
 ## Apply a preset and switch back
+
+**To bring over just a few actions**, open a saved layout or game preset and choose **What changed?**. Compare **Current on disk** with **Selected layout**. Check the actions you want, choose **Review selected…** and confirm with Star Citizen closed. Each checked action brings over all its joystick assignments for the matched controllers. An **Unassigned** entry in the selected layout clears those assignments. Uplink backs up the current profile before applying changes.
 
 With Star Citizen closed, open the layout picker and select a **Saved layout** or **Game preset**. Desk view previews its bindings. Choose **Apply for next launch**, then **Apply preset**. Once you see **Ready for next launch**, start the game normally. You can also apply a layout you just saved.
 
@@ -111,6 +121,8 @@ The Windows build uses the .NET Framework 4.x C# compiler and the Windows `tar.e
 For a hardware mapping report, include the game build, controller and base, which hand and control you moved, and what **Input monitor** displayed. For a SEM report, also include which stick hosts it.
 
 To propose a new controller setup, include the exact model names, photos from several angles of each controller, and a named Star Citizen layout exported for those devices. An owner can then verify that each physical button, hat and axis matches its on-screen label.
+
+For contributors, start with the [controller profiles](src/rig/profiles.mjs) and [binding sheet](src/ui/bindings.mjs). Preflight, practice and pinned actions share the same resolved controls. Register the models, control locations, device recognition and starter bindings for a new setup, then test its layout and input routing with the owner.
 
 ## License
 

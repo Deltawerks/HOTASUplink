@@ -1,0 +1,40 @@
+#changes-dialog { width: min(1060px, 94vw); max-height: 92vh; }
+#changes-dialog[open] { display: flex; flex-direction: column; }
+#changes-dialog .dialog-head, .changes-footer, .changes-filters {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.changes-summary { padding: 13px 19px; line-height: 1.45; overflow-wrap: anywhere; }
+.changes-summary strong { color: var(--cyan-2); }
+.changes-summary p { color: var(--muted); }
+.changes-summary .changes-hint { color: var(--txt); font-size: var(--type-label); }
+.changes-filters { padding: 0 19px 12px; }
+.changes-filters input, .changes-filters select {
+  padding: 7px 10px; color: var(--txt); background: var(--bg); font: inherit;
+  border: 1px solid var(--edge); border-radius: 3px;
+}
+.changes-filters input { flex: 1; min-width: 0; }
+.changes-grid {
+  display: grid; grid-template-columns: 18px 1.1fr 1fr 1fr;
+  gap: 12px; padding: 10px 19px; align-items: center;
+  overflow-wrap: anywhere; line-height: 1.35;
+}
+.changes-columns {
+  background: #14263d; color: var(--cyan-2); font-size: var(--type-label); font-weight: 600;
+}
+.changes-list { overflow: auto; min-height: 85px; max-height: 54vh; }
+.changes-list.no-results::before {
+  content: 'No matching changes'; display: block; text-align: center; color: var(--muted); padding: 24px;
+}
+.changes-list .changes-grid { border-bottom: 1px solid var(--soft-edge); cursor: pointer; }
+.changes-grid input { width: 17px; height: 17px; margin: 0; accent-color: var(--cyan-2); }
+.changes-list .changes-grid:hover { background: #13253c; }
+.changes-list .changes-grid:has(input:checked) { background: #183655; box-shadow: inset 3px 0 var(--blue); }
+.changes-grid > span:first-of-type { font-weight: 600; }
+.changes-grid span span, .changes-grid small { display: block; }
+.changes-grid span span + span { margin-top: 4px; }
+.changes-grid > span:last-child { color: var(--cyan-2); }
+.changes-grid small, .changes-grid .changes-empty { color: var(--muted); font-weight: 400; font-size: var(--type-label); }
+.changes-grid > .changes-empty:last-child { color: var(--warn); }
+.changes-footer { border-top: 1px solid var(--edge); padding: 12px 19px; }
+.changes-footer span { margin-right: auto; color: var(--muted); font-size: var(--type-label); }
+#changes-apply:enabled { border-color: var(--blue); color: var(--cyan-2); }

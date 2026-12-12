@@ -60,8 +60,9 @@ function groupsFor(rig, own, other) {
   const groups = new Map();
   for (const row of rig.bindings) {
     const key = JSON.stringify([row.context, row.action]);
-    if (!groups.has(key)) groups.set(key, { label: row.label, context: row.context, action: row.action, raw: [], exact: [] });
+    if (!groups.has(key)) groups.set(key, { rows: [], raw: [], exact: [] });
     const group = groups.get(key);
+    group.rows.push(row);
     group.raw.push(signature(row, own, other, false));
     group.exact.push(signature(row, own, other, true));
   }
@@ -155,21 +156,26 @@ function compareJoysticks(expected, active, expectedProfile, activeProfile, sele
       continue;
     }
     differenceCount++;
-    if (differences.length < 8) {
-      const { label, action, context } = a || b;
-      differences.push({ label, action, context });
-    }
+    const { label, action, context, contextLabel } = (a || b).rows[0];
+    // Keep all alternatives together. Restoring part of an action could lose a
+    // secondary binding or turn a deliberate clear into an inherited default.
+    const saved = (a?.rows || []).map(row => ({ ...row, targetSlot: selected?.routes.get(row.slot) ?? row.slot }));
+    differences.push({ label, action, context, contextLabel, current: b?.rows || [], saved });
+    if (exactA.includes(null) || exactB.includes(null)) uncertain = true;
   }
   const result = { exportedCount: expected.bindings.length, activeCount: active.bindings.length, matchedCount, differenceCount, differences };
+  const exportModifiers = modifierState(expectedProfile, expectIds, activeIds, selected?.saved, expected.bindings);
+  const activeModifiers = modifierState(activeProfile, activeIds, expectIds, selected?.active, active.bindings);
+  const modifiersDiffer = exportModifiers === null || activeModifiers === null || exportModifiers !== activeModifiers;
   if (differenceCount) {
+    if (uncertain) result.selectionIssue = 'Some inputs could not be matched to a unique controller. Confirm the device assignments before applying individual changes.';
+    else if (modifiersDiffer) result.selectionIssue = 'The layouts use different or unverified modifier settings. Individual actions cannot replace shared modifiers.';
     const description = differenceCount === 1 ? 'One action has a different joystick assignment' :
       differenceCount + ' actions have different joystick assignments';
     return { ...result, status: 'different', message: description + ' in the active profile on disk.' };
   }
   if (uncertain) return { ...result, status: 'inconclusive', message: 'The two files do not identify every assigned joystick uniquely. A physical device match is still unconfirmed.' };
-  const exportModifiers = modifierState(expectedProfile, expectIds, activeIds, selected?.saved, expected.bindings);
-  const activeModifiers = modifierState(activeProfile, activeIds, expectIds, selected?.active, active.bindings);
-  if (exportModifiers === null || activeModifiers === null || exportModifiers !== activeModifiers) {
+  if (modifiersDiffer) {
     return { ...result, status: 'inconclusive', message: 'The joystick inputs agree. The modifier definitions could not be matched.' };
   }
   return { ...result, status: 'match', message: expected.bindings.length ?

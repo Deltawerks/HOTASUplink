@@ -1,0 +1,46 @@
+#preflight-dialog {
+  width: min(56em, 94vw);
+  max-height: 92dvh;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#preflight-dialog[open] { display: flex; flex-direction: column; }
+#preflight-dialog [hidden] { display: none; }
+#preflight-dialog .dialog-head { flex: none; padding-block: 12px; }
+#preflight-dialog .pf-body {
+  min-height: 0; padding: 14px 19px 18px; overflow: auto;
+  overscroll-behavior: contain; scrollbar-width: none;
+}
+#preflight-dialog p, #preflight-dialog h3, #preflight-dialog ul, #preflight-dialog ol { margin: 0; padding: 0; }
+#preflight-source { color: var(--muted); font-size: var(--type-label); }
+#preflight-checks {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr));
+  gap: 1.4em; margin-top: 14px;
+}
+#preflight-checks h3, #preflight-progress {
+  color: var(--dim); font: 600 var(--type-meta)/1.4 var(--body); text-transform: uppercase; letter-spacing: .05em;
+}
+#preflight-dialog li {
+  list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) fit-content(58%);
+  column-gap: 12px; border-bottom: 1px solid var(--soft-edge); padding: 7px 0;
+  font-size: var(--type-label); color: var(--txt);
+}
+#preflight-dialog li strong { font-weight: 600; }
+#preflight-dialog li > :nth-child(2) { text-align: right; }
+#preflight-dialog small { grid-column: 1 / -1; font-size: var(--type-meta); color: var(--muted); }
+#preflight-dialog .pf-pass { color: var(--good); }
+#preflight-dialog .pf-review { color: var(--warn); }
+#preflight-notes p { margin-top: 10px; color: var(--muted); font-size: var(--type-label); }
+#preflight-guide { padding-top: 16px; }
+#preflight-guide #preflight-step { margin: 5px 0; font: 600 1.33em/1.25 var(--body); }
+#preflight-guide #preflight-results { margin-top: 14px; }
+#preflight-dialog .pf-actions {
+  flex: none; display: flex; align-items: center; gap: 12px;
+  padding: 12px 19px; background: var(--bg); border-top: 1px solid var(--edge);
+}
+#preflight-status { flex: 1; font-size: var(--type-meta); color: var(--muted); }
+#preflight-dialog .pf-action {
+  background: var(--bg); border: 1px solid var(--blue); border-radius: var(--radius);
+  color: var(--cyan-2); padding: 7px 13px; font: 600 var(--type-body)/1.35 var(--body);
+}
+#preflight-dialog .pf-action:enabled:hover { border-color: var(--cyan-2); }

@@ -171,7 +171,7 @@ ipcMain.handle('viewer:profile', async (_event, id = 'active', pedalAxes, inspec
 });
 ipcMain.handle('viewer:actions', (_event, id) => listActions(sourceOptions(id)));
 ipcMain.handle('viewer:verify-layout', (_event, id, expectedRevision, scope) => {
-  if (typeof id !== 'string' || !id.startsWith('export:')) throw new Error('Choose a saved layout to check.');
+  if (typeof id !== 'string' || (!id.startsWith('export:') && !isGamePreset(id))) throw new Error('Choose a saved layout or game preset to check.');
   return verifyLayout({ ...sourceOptions(id), expectedRevision, scope });
 });
 async function writeProfile(operation) {
@@ -221,9 +221,9 @@ ipcMain.handle('viewer:next-launch-status', async () => {
   const installation = livePath;
   return { ...await getActiveFileState(installation), installation };
 });
-ipcMain.handle('viewer:apply-next-launch', (_event, { source, expectedRevision, expectedActiveRevision, installation, scope }) => {
+ipcMain.handle('viewer:apply-next-launch', (_event, { source, expectedRevision, expectedActiveRevision, installation, scope, selection }) => {
   requireInstallation(installation);
-  return writeProfile(() => applyNextLaunch({ ...sourceOptions(source), expectedRevision, expectedActiveRevision, scope }));
+  return writeProfile(() => applyNextLaunch({ ...sourceOptions(source), expectedRevision, expectedActiveRevision, scope, selection }));
 });
 ipcMain.handle('viewer:restore-previous-bindings', (_event, { expectedActiveRevision, backupId, installation }) => {
   requireInstallation(installation);

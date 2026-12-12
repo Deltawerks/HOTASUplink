@@ -9,6 +9,10 @@
   <link rel="stylesheet" href="./viewer.css">
   <link rel="stylesheet" href="./monitor.css">
   <link rel="stylesheet" href="./editor.css">
+  <link rel="stylesheet" href="./preflight.css">
+  <link rel="stylesheet" href="./practice.css">
+  <link rel="stylesheet" href="./changes.css">
+  <link rel="stylesheet" href="./pinned.css">
   <script type="importmap">{"imports":{"three":"../../node_modules/three/build/three.module.js","three/addons/":"../../node_modules/three/examples/jsm/"}}</script>
   <script type="module" src="./viewer.js"></script>
 </head>
@@ -51,9 +55,16 @@
             <button id="button-labels" type="button" aria-pressed="true" aria-controls="rig-canvas" title="Toggle short binding names on the controllers"><span class="label-switch" aria-hidden="true"></span>Quick view</button>
             <button id="edit-layout" type="button" class="edit-toggle" aria-controls="layout-editor" aria-pressed="false" disabled>Edit layout</button>
             <button id="reference-layout" type="button" aria-pressed="false" title="Read-only reference sheet">Reference sheet</button>
+            <button id="preflight" class="desk-tool" type="button" aria-haspopup="dialog" title="Check connected controllers and flight bindings" disabled>Preflight</button>
+            <button id="practice" class="desk-tool" type="button" aria-controls="practice-panel" title="Practice with this layout" disabled>Practice</button>
+            <div id="reference-views" class="segmented" role="group" aria-label="Reference view" hidden>
+              <button id="reference-model" aria-pressed="true">3D view</button>
+              <button id="reference-pins" aria-pressed="false">Pinned actions</button>
+            </div>
             <label class="context-choice"><span class="sr-only">Prioritize binding labels</span><select id="label-context" title="Which actions appear first on the diagram"><option value="flying">Flying first</option><option value="all">All contexts</option></select></label>
             <div id="camera-focus" class="focus-tabs" role="group" aria-label="Focus camera"></div>
           </div>
+          <section id="pinned-reference" aria-label="Pinned actions" hidden></section>
           <div class="stage"><div id="rig-canvas" aria-label="Interactive 3D flight controls"></div>
             <div id="scene-status" role="status">Loading controller models…</div>
             <span id="button-labels-empty" class="orbit-hint" role="status" hidden>No bindings on the controls in this view. <button type="button" id="use-automatic" class="text-button" hidden>Use automatic layout</button></span>
@@ -93,6 +104,7 @@
         <div id="directory-list" class="directory-list"></div>
       </aside>
       <aside id="layout-editor" aria-label="Layout editor" hidden></aside>
+      <aside id="practice-panel" aria-label="Practice mode" hidden></aside>
     </section>
     <section id="sheet-page" hidden><div id="sheet-tools"></div><div class="sheet-grid" id="sheet-grid"></div></section>
     <section id="monitor-page" hidden>
@@ -121,6 +133,7 @@
       <ul class="welcome-steps">
         <li><strong>Load your bindings.</strong> Uplink checks your active game profile on startup. Choose <b>Load game bindings…</b> to open it or a saved XML, even with your sticks disconnected.</li>
         <li><strong>Inspect a control.</strong> Click a label on the 3D model or press a button on your stick to see what it does.</li>
+        <li><strong>Get ready to fly.</strong> Use <b>Preflight</b> to check your axes, <b>Practice</b> to learn your controls, or <b>Reference sheet → Pinned actions</b> for a second screen.</li>
         <li><strong>Edit a binding.</strong> Choose <b>Edit layout</b>, select a control, then search for the game action you want to assign.</li>
         <li><strong>Save game profile…</strong> Load it in the game under <b>Control Profiles</b>, or close Star Citizen and choose <b>Apply for next launch</b>.</li>
       </ul>

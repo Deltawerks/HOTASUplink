@@ -12,7 +12,7 @@ const { isApacheBox, isFalconPedals, isT16000m, stickFamily, stickHand } = requi
 const { isJoystickBinding } = require('./joystick-bindings.cjs');
 const { confirmedDuoDevices } = require('../rig/t16000m-routing.mjs');
 const { compareJoysticks } = require('./verify.cjs');
-const { mergeJoystickBindings, routesFor } = require('./apply-bindings.cjs');
+const { mergeJoystickBindings, routesFor, assertActionNames } = require('./apply-bindings.cjs');
 const { applyActiveFile } = require('./active-files.cjs');
 
 const defaultsName = 'data/libs/config/defaultprofile.xml';
@@ -394,8 +394,34 @@ async function saveLayout(options) {
   return writeLayout({ ...options, livePath, profile, catalog, deviceRole, registry });
 }
 
+// Compare the same device scope and default bindings that Apply will use.
+// Keep the review tied to both files, the installed catalog and hand routing.
+function compareLayouts(saved, active, expectedRig, activeRig, scope, catalog) {
+  assertActionNames(catalog.definitions, active.profile, saved.profile);
+  const match = scope ? routesFor(expectedRig.devices, activeRig.devices, scope, saved.profile) : null;
+  const selected = match ? { saved: new Set(match.routes.keys()), active: match.targetSlots, routes: match.routes } : null;
+  const limit = (rig, slots) => slots ? { ...rig, bindings: rig.bindings.filter(row => slots.has(row.slot)) } : rig;
+  const expected = limit(expectedRig, selected?.saved);
+  const current = limit(activeRig, selected?.active);
+  const result = compareJoysticks(expected, current, saved.profile, active.profile, selected);
+  if (result.status === 'match' && expected.bindings.some(b => !catalog.definitions.has(idFor(b.context, b.action)))) {
+    result.status = 'inconclusive';
+    result.message = 'A bound action is absent from the installed action catalog.';
+  }
+  for (const row of result.differences) {
+    row.id = idFor(row.context, row.action);
+    row.unlisted = !catalog.definitions.has(row.id);
+  }
+  if (selected && result.status === 'different' && !result.selectionIssue) {
+    result.reviewId = crypto.createHash('sha256').update(JSON.stringify([
+      catalog.token, saved.source.revision, active.source.revision, [...selected.routes]
+    ])).digest('hex');
+  }
+  return result;
+}
+
 /** Install this preview's joystick assignments into the existing active profile. */
-async function applyNextLaunch({ livePath, profilePath, expectedRevision, expectedActiveRevision, scope }, checkGameClosed) {
+async function applyNextLaunch({ livePath, profilePath, expectedRevision, expectedActiveRevision, scope, selection }, checkGameClosed) {
   livePath = path.resolve(livePath);
   const mappingDir = path.join(livePath, 'user/client/0/Controls/Mappings');
   if (!isGamePreset(profilePath) &&
@@ -412,17 +438,35 @@ async function applyNextLaunch({ livePath, profilePath, expectedRevision, expect
   ensureCurrent(preset.source.revision);
   const definitions = catalog.definitions;
   const duo = scope?.family === 'thrustmaster' ? scope : null;
-  const { devices: presetDevices, bindings } = readRig(preset.profile, profilePath, definitions, duo?.sourceHands);
+  const presetRig = readRig(preset.profile, profilePath, definitions, duo?.sourceHands);
+  const { devices: presetDevices, bindings } = presetRig;
   let unlistedActions;
   const result = await applyActiveFile({
     livePath, expectedActiveRevision,
     transform(bytes) {
       const activeRoot = readXml(bytes);
       const activeProfile = profileIn(activeRoot);
-      const activeDevices = readRig(activeProfile, undefined, definitions, duo?.activeHands).devices;
+      const activeRig = readRig(activeProfile, undefined, definitions, duo?.activeHands);
+      const activeDevices = activeRig.devices;
+      let actionIds;
+      if (selection !== undefined) {
+        const active = { profile: activeProfile, source: { revision: expectedActiveRevision } };
+        const comparison = compareLayouts(preset, active, presetRig, activeRig, scope, catalog);
+        if (!comparison.reviewId || comparison.reviewId !== selection?.reviewId) {
+          throw new Error('The comparison changed. Open What changed? and review the actions again.');
+        }
+        const available = new Set(comparison.differences.map(row => row.id));
+        const ids = selection.actionIds;
+        actionIds = new Set(Array.isArray(ids) ? ids : []);
+        if (!Array.isArray(ids) || !ids.length || ids.length > available.size ||
+            [...actionIds].some(id => !available.has(id)) || actionIds.size !== ids.length) {
+          throw new Error('Select one or more actions from the reviewed changes.');
+        }
+      }
       const selected = routesFor(presetDevices, activeDevices, scope, preset.profile).routes;
-      unlistedActions = new Set(bindings.filter(row => selected.has(row.slot)).map(row => idFor(row.context, row.action)).filter(id => !definitions.has(id)));
-      return mergeJoystickBindings({ activeRoot, presetProfile: preset.root, definitions, activeDevices, presetDevices, scope });
+      unlistedActions = new Set(bindings.filter(row => selected.has(row.slot)).map(row => idFor(row.context, row.action))
+        .filter(id => !definitions.has(id) && (!actionIds || actionIds.has(id))));
+      return mergeJoystickBindings({ activeRoot, presetProfile: preset.root, definitions, activeDevices, presetDevices, scope, actionIds });
     },
     async validateSource() {
       const latest = await catalogFor(livePath);
@@ -438,7 +482,7 @@ async function applyNextLaunch({ livePath, profilePath, expectedRevision, expect
   return { ...result, unlistedActionCount: unlistedActions.size };
 }
 
-/** Compare the named export with a freshly read active profile in this installation.
+/** Compare a saved layout or preset with the active profile in this installation.
  * A match describes joystick assignments persisted on disk, independent of running-game state. */
 async function verifyLayout({ livePath, profilePath, expectedRevision, scope }) {
   livePath = path.resolve(livePath);
@@ -449,9 +493,9 @@ async function verifyLayout({ livePath, profilePath, expectedRevision, scope }) 
     const catalog = await catalogFor(livePath);
     if (!catalog.definitions.size) return unconfirmed('The installed game defaults are unavailable for comparison.');
     const saved = await readSource(livePath, profilePath, catalog);
-    if (saved.source.kind !== 'export') return unconfirmed('Select a named XML export to check.');
+    if (!['export', 'builtin'].includes(saved.source.kind)) return unconfirmed('Select a saved layout or game preset to check.');
     if (expectedRevision != null && expectedRevision !== saved.source.revision) {
-      return unconfirmed('The named XML file has changed since the export was saved.');
+      return unconfirmed('The selected layout has changed. Reload it before comparing.');
     }
     const active = await readSource(livePath, undefined, catalog);
     if (!active.profile) return unconfirmed('No active game profile is available on disk in this installation.');
@@ -462,26 +506,17 @@ async function verifyLayout({ livePath, profilePath, expectedRevision, scope }) 
     const duo = scope?.family === 'thrustmaster' ? scope : null;
     const expectedRig = readRig(saved.profile, profilePath, catalog.definitions, duo?.sourceHands);
     const activeRig = readRig(active.profile, undefined, catalog.definitions, duo?.activeHands);
-    const match = scope ? routesFor(expectedRig.devices, activeRig.devices, scope, saved.profile) : null;
-    const selected = match ? { saved: new Set(match.routes.keys()), active: match.targetSlots, routes: match.routes } : null;
-    if (selected) {
-      expectedRig.bindings = expectedRig.bindings.filter(row => selected.saved.has(row.slot));
-      activeRig.bindings = activeRig.bindings.filter(row => selected.active.has(row.slot));
-    }
-    result.exportedCount = expectedRig.bindings.length;
-    result.activeCount = activeRig.bindings.length;
-    const comparison = compareJoysticks(expectedRig, activeRig, saved.profile, active.profile, selected);
-    if (comparison.status === 'match' && expectedRig.bindings.some(b => !catalog.definitions.has(idFor(b.context, b.action)))) {
-      return unconfirmed('A bound action is absent from the installed action catalog.');
-    }
+    const comparison = compareLayouts(saved, active, expectedRig, activeRig, scope, catalog);
     // A game save or export replacement during the check invalidates this observation.
     for (const { source } of [active, saved]) {
+      if (source.kind === 'builtin') continue;
       const bytes = await readLimited(source.path, 16 * 1024 * 1024);
       if (crypto.createHash('sha256').update(bytes).digest('hex') !== source.revision) {
         return unconfirmed('A profile changed while it was being read. Check again.');
       }
     }
-    return { ...result, ...comparison, checkedAt: new Date().toISOString() };
+    if ((await catalogFor(livePath)).token !== catalog.token) return unconfirmed('The installed game data changed. Check again.');
+    return { ...result, ...comparison, activeRevision: active.source.revision, checkedAt: new Date().toISOString() };
   } catch (error) {
     return unconfirmed('Could not compare the saved and active profiles. ' + error.message);
   }

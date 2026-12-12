@@ -46,6 +46,7 @@ export function createNextLaunch({ bridge, isEditing, onRestored }) {
   function show(kind, saved, done) {
     if (dialog.open || isEditing()) return;
     const restore = kind === 'restore';
+    const selection = saved?.selection;
     const request = { restore, saved, done, state: null };
     operation = request;
     install.textContent = '';
@@ -58,11 +59,20 @@ export function createNextLaunch({ bridge, isEditing, onRestored }) {
     detail.textContent = restore ? 'Restore replaces all bindings, including keyboard and mouse. Uplink keeps a backup of your current profile if it is valid.'
       : 'HOTAS Uplink will back up the active profile, then update bindings for ' +
         (saved.setupName || 'your controllers') + (saved.scope?.pedals ? ' and the rudder pedals.' : saved.scope?.apache ? ' and the Apache Button Box.' : '.');
+    if (selection) {
+      title.textContent = 'Apply selected changes';
+      const extra = selection.labels.length - 4;
+      summary.textContent = 'Use “' + saved.name + '” for ' + selection.labels.slice(0, 4).join(', ') +
+        (extra > 0 ? ' and ' + extra + ' more' : '') + '?' +
+        (selection.clears ? ' This clears joystick inputs for ' + selection.clears + (selection.clears === 1 ? ' action.' : ' actions.') : '');
+      detail.textContent = 'Uplink will back up the active profile and replace the selected joystick assignments for the next launch. All other actions keep their inputs, even if they share a button.';
+    }
     sem.textContent = !restore && saved.scope?.family === 'vkb'
-      ? 'If your SEM shares a stick’s joystick slot, applying this preset replaces its bindings too, even when SEM is set to Off.'
+      ? (selection ? 'If your SEM shares a stick’s slot, its bindings for these actions are included even when SEM is set to Off.'
+        : 'If your SEM shares a stick’s joystick slot, applying this preset replaces its bindings too, even when SEM is set to Off.')
       : '';
     status.textContent = 'Checking the game and active profile…';
-    confirm.textContent = restore ? 'Restore bindings' : 'Apply preset';
+    confirm.textContent = restore ? 'Restore bindings' : selection ? 'Apply selected' : 'Apply preset';
     confirm.hidden = false;
     confirm.disabled = true;
     dismiss.disabled = false;
@@ -73,6 +83,11 @@ export function createNextLaunch({ bridge, isEditing, onRestored }) {
       if (operation !== request || !dialog.open) return;
       request.state = state;
       install.textContent = state.installation ? 'Game installation · ' + state.installation : '';
+      if (selection && state.canApply && state.activeRevision !== selection.activeRevision) {
+        status.textContent = 'The active profile changed. Open What changed? again to review the new bindings.';
+        dismiss.textContent = 'Close';
+        return;
+      }
       const ready = restore ? state.canRestore : state.canApply;
       confirm.disabled = !ready;
       if (restore && state.backup) {
@@ -107,9 +122,11 @@ export function createNextLaunch({ bridge, isEditing, onRestored }) {
     try {
       const result = restore
         ? await bridge.restorePreviousBindings({ ...expected, backupId: request.backup.id })
-        : await bridge.applyNextLaunch({ ...expected, source: saved.sourceId, expectedRevision: saved.revision, scope: saved.scope });
+        : await bridge.applyNextLaunch({ ...expected, source: saved.sourceId, expectedRevision: saved.revision, scope: saved.scope,
+          selection: saved.selection && { actionIds: saved.selection.actionIds, reviewId: saved.selection.reviewId } });
       title.textContent = restore ? 'Bindings restored' : 'Ready for next launch';
       summary.textContent = restore ? 'The backed-up active profile is in place.'
+        : saved.selection ? 'Applied the selected actions from “' + saved.name + '”.'
         : (result.changed ? 'Applied “' + saved.name + '”.' : 'The active bindings already match “' + saved.name + '”.');
       sem.textContent = '';
       const preserved = restore ? result.previousBackup : (result.changed ? result.backup : null);

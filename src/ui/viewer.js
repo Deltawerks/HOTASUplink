@@ -12,6 +12,9 @@ import { createEditSession } from './edit-session.mjs';
 import { createGameHandoff } from './game-handoff.mjs';
 import { createNextLaunch } from './next-launch.mjs';
 import { createUpdateControls } from './app-updates.mjs';
+import { createPreflight } from './preflight.mjs';
+import { createPractice } from './practice.mjs';
+import { createPinnedReference } from './pinned.mjs';
 
 const $ = (id) => document.getElementById(id);
 const pages = { rig: 'Controls', sheet: 'Binding sheet', monitor: 'Input monitor' };
@@ -129,8 +132,10 @@ const nextLaunch = createNextLaunch({
 });
 const handoff = createGameHandoff((id, revision, scope) => window.viewer.verifyLayout(id, revision, scope), nextLaunch);
 let reference = false, returnToEdit = null, labelContext = 'flying', buttonLabels = true;
+let pinned = false, practicing = false, practiceOrigin = null;
 let editedIds = new Set();
 try {
+  pinned = localStorage.getItem('reference-view') === 'pins';
   if (localStorage.getItem('rig-label-context') === 'all') labelContext = 'all';
   // Earlier builds stored an optional label overlay. Start upgraded profiles
   // in Quick view and remember subsequent explicit view choices.
@@ -156,6 +161,67 @@ const editSession = createEditSession({
     await load(result.sourceId, result);
   },
 });
+// All three tools share the same controller descriptions, paired hands and
+// resolved inputs as the binding sheet. None needs a second device reader.
+function flightContext() {
+  return { sheet, profile, setup, hardware, controllerSetup, sourceName: sourceName(),
+    sourceId, sourceError, compatibilityMode, streamStatus, editing: editSession.active };
+}
+const preflight = createPreflight({ context: flightContext });
+const pins = createPinnedReference({
+  root: $('pinned-reference'), context: flightContext,
+  locate(item) {
+    setReferenceView(false);
+    selectControl(item.id);
+    setFocus(item.device);
+    rig?.focusControl(item.device, item.key);
+  },
+});
+const practice = createPractice({
+  panel: $('practice-panel'), context: flightContext, exit: () => stopPractice(true),
+  reveal(item) {
+    if (!practicing) return;
+    if (item && canLocate(item)) {
+      setFocus(item.device);
+      rig?.focusControl(item.device, item.key);
+    } else {
+      rig?.highlight(null, null);
+      setFocus('all');
+    }
+  },
+});
+
+function startPractice() {
+  if (practicing || editSession.active || reference || sourceError || loading) return;
+  clearAxis();
+  practiceOrigin = { focus, selected, observed };
+  practicing = true;
+  selected = observed = null;
+  showWorkspace();
+  setRigControls();
+  practice.start();
+}
+function stopPractice(restoreFocus = false) {
+  if (!practicing) return;
+  clearAxis();
+  practicing = false;
+  practice.stop();
+  showWorkspace();
+  setRigControls();
+  selected = practiceOrigin.selected;
+  observed = practiceOrigin.observed;
+  setFocus(focusOptions().some(([id]) => id === practiceOrigin.focus) ? practiceOrigin.focus : 'all');
+  practiceOrigin = null;
+  refreshSelection();
+  if (restoreFocus) $('practice').focus();
+}
+function setReferenceView(usePins) {
+  pinned = usePins;
+  try { localStorage.setItem('reference-view', pinned ? 'pins' : 'model'); } catch {}
+  clearAxis();
+  showWorkspace();
+  refreshSelection();
+}
 window.addEventListener('beforeunload', event => {
   if (editSession.dirty || nextLaunch.writing) {
     event.preventDefault();
@@ -233,19 +299,32 @@ function rememberSetup() {
   } catch {}
 }
 function showWorkspace(editing = editSession.active) {
+  const onBoard = reference && pinned;
   $('rig-page').classList.toggle('reference-mode', reference);
-  $('rig-heading').textContent = reference ? 'Reference sheet' : 'Desk view';
+  $('rig-page').classList.toggle('practice-mode', practicing);
+  $('rig-page').classList.toggle('pinned-mode', onBoard);
+  $('rig-heading').textContent = practicing ? 'Practice' : reference ? 'Reference sheet' : 'Desk view';
+  $('practice-panel').hidden = !practicing;
+  $('practice').hidden = $('preflight').hidden = practicing || editing || reference;
+  $('reference-views').hidden = !reference;
+  $('reference-pins').setAttribute('aria-pressed', String(pinned));
+  $('reference-model').setAttribute('aria-pressed', String(!pinned));
+  $('pinned-reference').hidden = !onBoard;
+  rig?.setVisible(page === 'rig' && !onBoard);
+  if (onBoard) pins.render();
   $('button-labels').setAttribute('aria-pressed', String(buttonLabels && !reference));
   $('reference-layout').setAttribute('aria-pressed', String(reference));
   $('reference-layout').textContent = reference ? (editing ? 'Back to editing' : 'Back to desk') : 'Reference sheet';
   $('reference-layout').title = reference ? 'Leave reference sheet' : 'Read-only reference sheet';
-  $('edit-layout').hidden = reference && editing;
-  $('bindings-panel').hidden = reference || editing;
+  $('edit-layout').hidden = reference || practicing;
+  $('bindings-panel').hidden = reference || editing || practicing;
   $('layout-editor').hidden = reference || !editing;
-  $('mode-status').textContent = reference ? 'Reference sheet' : editing ? 'Editing layout' : 'Viewing layout';
+  $('mode-status').textContent = practicing ? 'Practice' : onBoard ? 'Pinned actions' :
+    reference ? 'Reference sheet' : editing ? 'Editing layout' : 'Viewing layout';
 }
 function toggleReference() {
   if (editSession.saving) return;
+  clearAxis();
   if (!reference && editSession.active) {
     editSession.cancelCapture();
     returnToEdit = { selected, focus, observed };
@@ -344,8 +423,15 @@ function rebuild() {
   labelRig();
   setNotice();
   monitor.setProfile(profile);
+  if (reference && pinned) pins.render();
+  if (preflight.active) preflight.refresh();
 }
 function labelRig() {
+  if (practicing || (reference && pinned)) {
+    $('button-labels-empty').hidden = true;
+    rig?.setLabels([]);
+    return;
+  }
   const compact = buttonLabels && !reference;
   const items = rigLabels(sheet, focus, selected, {
     reference, compact, placement: modulePlacement(), context: labelContext, editing: editSession.active && !reference, editedIds,
@@ -355,7 +441,7 @@ function labelRig() {
   rig?.setLabels(items);
 }
 function setRigControls() {
-  rig?.setControls(sheet.map(item => ({ ...item, rows: orderedActions(item, labelContext) })));
+  rig?.setControls(sheet.map(item => ({ ...item, rows: practicing ? [] : orderedActions(item, labelContext) })));
 }
 function setFocus(unit) {
   const current = sheet.find(control => control.id === selected);
@@ -375,6 +461,7 @@ function setFocus(unit) {
   }
 }
 function updatePage(next) {
+  if (next !== 'rig') stopPractice();
   if (next !== 'rig') editSession.cancelCapture();
   const wasMonitor = page === 'monitor';
   page = next;
@@ -386,7 +473,7 @@ function updatePage(next) {
     b.classList.toggle('active', on);
     b.setAttribute('aria-current', on ? 'page' : 'false');
   }
-  rig?.setVisible(page === 'rig');
+  rig?.setVisible(page === 'rig' && !(reference && pinned));
   monitor.setVisible(page === 'monitor' && !document.hidden);
   if (wasMonitor && page !== 'monitor' && latestAxis) {
     if (editSession.active && !reference) clearAxis();
@@ -397,6 +484,7 @@ function updatePage(next) {
 }
 
 function refreshSelection() {
+  if (practicing) return;
   const item = controlById.get(selected);
   rig?.highlight(item?.device, item?.key);
   labelRig();
@@ -662,6 +750,7 @@ async function automaticLayout() {
 }
 async function load(choice, justSaved = null) {
   if (editSession.active && !(await editSession.requestClose())) return;
+  stopPractice();
   const token = ++requestId;
   loading = true;
   handoff.show(null);
@@ -669,6 +758,7 @@ async function load(choice, justSaved = null) {
   $('profile-name').textContent = 'Loading layout…';
   $('refresh').disabled = true;
   $('edit-layout').disabled = true;
+  $('practice').disabled = $('preflight').disabled = true;
   try {
     const result = choice === 'auto' ? await automaticLayout() :
       { id: choice, data: choice === 'blank' ? blank() : await readLayout(choice) };
@@ -689,6 +779,8 @@ async function load(choice, justSaved = null) {
   }
   if (token !== requestId) return;
   loading = false;
+  $('practice').disabled = Boolean(sourceError);
+  $('preflight').disabled = false;
   $('refresh').disabled = false;
   $('profile-name').textContent = sourceName();
   $('game-context').textContent = ({ builtin: 'STAR CITIZEN / GAME PRESET', starter: 'HOTAS UPLINK / STARTER',
@@ -786,6 +878,7 @@ function duoSlotFields(root, id, data) {
   };
 }
 async function openDuoSettings(layoutId = null) {
+  stopPractice();
   if (editSession.active && !(await editSession.requestClose())) return;
   const root = openDialog('Identify T.16000M sticks', 'settings-dialog');
   const loadingNote = el('p', 'dialog-note', 'Reading joystick slots…');
@@ -1217,6 +1310,7 @@ function receiveDevices(devices) {
   const hadPedals = pedalsEnabled();
   hardware = pairWindowsSticks(devices, setup.duoWindows);
   if (hadPedals !== pedalsEnabled()) {
+    stopPractice();
     syncPedalView();
     rebuild();
     if (!loading) showLayoutHandoff();
@@ -1232,22 +1326,23 @@ function receiveDevices(devices) {
       button.classList.toggle('pressed', activeInputs.has(button.dataset.control));
   }
   renderDevices();
+  if (preflight.active) preflight.refresh();
+}
+function trackButton(event, item) {
+  const buttons = heldButtons.get(event.id);
+  if (event.pressed) buttons?.add(event.button);
+  else buttons?.delete(event.button);
+  if (!item) return;
+  if (event.pressed) activeInputs.add(item.id);
+  else activeInputs.delete(item.id);
+  markControl(item.id, 'pressed', Boolean(event.pressed));
 }
 function applyInput(event, wheelMoved = false) {
   const mapped = physicalInput(event, hardware, controllerSetup.controlsByDevice, controllerSetup.family);
   if (!mapped || (mapped.host === 'apache' && !boxEnabled()) || (mapped.host === 'pedals' && !pedalsEnabled())) return;
   const item = controlForInput(mapped);
   const release = event.type === 'button' && !event.pressed;
-  if (event.type === 'button') {
-    const buttons = heldButtons.get(event.id);
-    if (release) buttons?.delete(event.button);
-    else buttons?.add(event.button);
-    if (item) {
-      if (release) activeInputs.delete(item.id);
-      else activeInputs.add(item.id);
-      markControl(item.id, 'pressed', !release);
-    }
-  }
+  if (event.type === 'button') trackButton(event, item);
   if (document.hidden || $('controller-welcome').open) return;
   const editing = editSession.active && !reference;
   if (editing) {
@@ -1288,9 +1383,24 @@ function input(event) {
   if (event.type === 'status') {
     streamStatus = event;
     monitor.setStatus(event);
+    if (preflight.active) preflight.refresh();
     return;
   }
   monitor.record(event);
+  // A reference board must stay put while flying. Guided input is opt-in
+  // and receives unsampled axis events only while Uplink has focus.
+  const identifying = $('picker').open && (identifyBoxPress || duoCapture || axisIdentifiers.length);
+  const board = reference && pinned && page === 'rig' && !identifying;
+  if (preflight.active || practicing || board) {
+    const listening = !board && !document.hidden && document.hasFocus() &&
+      (preflight.active || !document.querySelector('dialog[open]'));
+    if (!listening && event.type !== 'button') return;
+    const mapped = physicalInput(event, hardware, controllerSetup.controlsByDevice, controllerSetup.family);
+    const item = controlForInput(mapped);
+    if (event.type === 'button') trackButton(event, item);
+    if (listening) (preflight.active ? preflight : practice).record(event, mapped, item);
+    return;
+  }
   if ($('picker').open && (document.hidden || !document.hasFocus())) return;
   if (identifyBoxPress && $('picker').open) {
     if (event.type === 'button' && event.pressed && hardware.filter(isApacheBox).length === 1 &&
@@ -1347,6 +1457,13 @@ $('button-labels').onclick = () => {
   }
 };
 $('reference-layout').onclick = toggleReference;
+$('reference-pins').onclick = () => setReferenceView(true);
+$('reference-model').onclick = () => setReferenceView(false);
+$('practice').onclick = startPractice;
+$('preflight').onclick = () => {
+  clearAxis();
+  preflight.open();
+};
 $('label-context').value = labelContext;
 $('label-context').onchange = event => {
   labelContext = event.target.value;
@@ -1405,7 +1522,7 @@ $('locate').onclick = () => {
   setFocus(item.device);
   rig.focusControl(item.device, item.key);
 };
-$('hardware').onclick = openSettings;
+$('hardware').onclick = () => { stopPractice(); openSettings(); };
 $('diagnostics').onclick = detailsDialog;
 $('notice-folder').onclick = chooseInstallation;
 $('notice-active').onclick = () => load('active');
@@ -1494,7 +1611,7 @@ function openControllerScene() {
       onContextLost: () => sceneUnavailable('3D rendering was interrupted.'),
       onEdit(device, key) {
         const item = controlById.get(device + ':' + key);
-        if (!item || loading || editSession.saving || reference) return;
+        if (!item || loading || editSession.saving || reference || practicing) return;
         selectControl(item.id, 'label-edit');
         if (!editSession.active) editSession.open();
         else {
@@ -1504,10 +1621,11 @@ function openControllerScene() {
       },
       onSelect(device, key) {
         const item = controlById.get(device + ':' + key);
+        if (item && practicing) return practice.pick(item);
         if (item) selectControl(item.id);
       },
     });
-    rig.setVisible(page === 'rig');
+    rig.setVisible(page === 'rig' && !(reference && pinned));
   } catch (error) {
     sceneUnavailable('3D view unavailable. ' + error.message);
   }
@@ -1524,6 +1642,7 @@ setupSelect.onchange = async () => {
   setupSelect.disabled = true;
   try {
     if (editSession.active && !(await editSession.requestClose())) return;
+    stopPractice();
     ++requestId;
     controllerSetup = next;
     setup.rigId = next.id;
