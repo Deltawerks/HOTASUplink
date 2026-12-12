@@ -544,6 +544,7 @@ h2 {
 }
 .controller-choice {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   border: 1px solid var(--edge);
   border-radius: var(--radius);
@@ -552,6 +553,7 @@ h2 {
   color: var(--dim);
   font: 600 var(--type-meta)/1.15 var(--body);
 }
+.controller-choice > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #module-controls[hidden], #pedal-controls[hidden], .rig-bar:not(:has(> :not([hidden]))) {
   display: none;
 }
@@ -709,6 +711,7 @@ h2 {
 #next-launch-availability:not(:empty) { margin-top: 6px; }
 .next-launch-content { padding: 16px 19px; display: grid; gap: 10px; overflow-wrap: anywhere; }
 .next-launch-content p:empty { display: none; }
+#next-launch-sem { color: var(--warn); font-size: var(--type-label); }
 #backup-choice { display: grid; gap: 5px; }
 #backup-version { width: 100%; }
 .next-launch-content .next-launch-options { justify-content: flex-end; }
@@ -1182,6 +1185,10 @@ dialog .dialog-head {
 @container app-header (max-width: 68em) {
   .tabs button i[data-icon] { display: inline-flex; }
   .tabs button span { display: none; }
+}
+@container app-header (max-width: 44em) {
+  .wordmark-maker, .profile-button > i:first-child { display: none; }
+  #device-short { position: absolute; clip-path: inset(50%); width: 1px; }
 }
 @media (max-width: 940px) {
   .sheet-grid {

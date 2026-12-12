@@ -8,8 +8,15 @@
   white-space: nowrap;
 }
 #edit-layout[aria-pressed="true"] { border-color: var(--blue-2); color: var(--cyan-2); }
+/* Widen just the open editor with the user's type size. At 160% the
+   controls in the header and footer still fit on one line apiece. */
+.workbench:not(.reference-mode):has(> #layout-editor:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) clamp(max(305px, 17em), 27vw, 470px);
+  min-height: max(440px, min(24em, 100dvh - var(--header-height) - var(--footer-height) - 20px));
+}
 #layout-editor {
   display: flex;
+  container: layout-editor / size;
   flex-direction: column;
   /* The desk can grow beyond the window at large text sizes. Keep both
      save actions above the fixed app footer as the desk scrolls. */
@@ -84,7 +91,35 @@
 .editor-category-label { color: var(--muted); font: 550 var(--type-meta)/1.3 var(--body); }
 .editor-category { padding: 4px 5px; font-size: var(--type-label); }
 #editor-browse { padding: 4px 7px; white-space: nowrap; }
-.editor-results { display: block; height: clamp(3.5em, min(56cqh, calc(100cqh - 9.5em)), 26em); padding: 4px; overscroll-behavior: contain; }
+.editor-results { display: block; padding: 4px; overscroll-behavior: contain; }
+/* Fit the action list into the room left after search, filters and the
+   assignment button. The control details can scroll underneath. */
+.editor-actions:has(.editor-results:not([hidden])) {
+  display: flex; flex-direction: column; max-height: 100cqh;
+}
+.editor-actions .editor-action-picker { display: contents; }
+.editor-actions .editor-results { height: min(56cqh, 26em); min-height: 0; }
+.editor-capture-warning {
+  display: flex; align-items: center; justify-content: space-between; flex: none; gap: 6px;
+  color: var(--warn); font: var(--type-meta)/1.3 var(--body); overflow-wrap: anywhere;
+}
+.editor-capture-warning button { flex: none; }
+.editor-capture-warning span { max-height: 2.6em; overflow: auto; }
+.editor-actions .editor-action-picker > :not(.editor-results), #editor-assign { flex: none; }
+@container (max-width: 24em) {
+  .editor-actions .editor-category-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .editor-actions .editor-filters { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@container (max-height: 16em) {
+  .editor-actions { padding-block: 5px; }
+  .editor-actions:has(.editor-capture-warning:not([hidden])) .editor-field-head {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%);
+  }
+  .editor-actions .editor-search { padding-block: 4px; }
+  .editor-actions .editor-search-field { margin-block: 4px; }
+  .editor-actions .editor-filters { margin-bottom: 4px; }
+  #editor-assign { margin-top: 4px; }
+}
 .action-browser { width: min(1020px, 94vw); height: min(88vh, 1000px); max-height: calc(100vh - 24px); }
 .action-browser[open] { display: flex; flex-direction: column; }
 .action-browser [hidden] { display: none !important; }
@@ -133,6 +168,12 @@
 .editor-save-actions button { padding-inline: 7px; background: #0c1723; }
 .editor-export-status { font: var(--type-meta)/1.3 var(--body); color: var(--cyan-2); overflow-wrap: anywhere; max-height: 2.6em; overflow: auto; }
 .editor-export-status:empty { display: none; }
+@container layout-editor (max-height: 25em) {
+  .editor-banner { min-height: 0; padding-block: 4px; }
+  .editor-order { margin-top: 4px; padding: 2px; }
+  .editor-order button, .editor-save-actions button { padding-block: 3px; }
+  .editor-bottom { padding-block: 4px; gap: 3px; }
+}
 #editor-save { text-align: center; }
 .has-staged-changes #editor-save { border-color: var(--blue); color: var(--cyan-2); }
 .editor-dialog { width: min(420px, 90vw); }

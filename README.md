@@ -55,6 +55,7 @@ If the bindings look unfamiliar, open **Profile details** to see which installat
 - **Apache Button Box** starts **Off** on the T.16000M Duo desk. Choose **Outside left** or **Outside right**, then **Box** to see it from above. Click a control in **Edit layout** to assign a game action. The box appears as **MFD** in Windows and uses its own Star Citizen joystick slot. If the layout has no MFD entry yet, choose its slot under **Joystick routing**.
 - The box starts with buttons numbered left to right across each row. If a press highlights a different control, open **Identify buttons…**, choose the physical control, press it on the MFD, and select **Save button number**. The app remembers the wiring on this PC.
 - **SEM module** starts **Off**. Choose **Outside left** or **Outside right** to add the GNX-SEM beside a stick. The app remembers that placement. Choose each lever's detents in **Settings → SEM lever positions**.
+- To identify a SEM axis, keep the stick still and move the lever through part of its range. If Uplink reports a stick axis or an unexpected assignment, choose **Capture again** before assigning it.
 - Turning a center base wheel selects its throttle control. If your stick reports that wheel on a different axis, open **Settings**, choose **Identify wheel** for that stick, and roll it. The app remembers the reported axis for that side.
 - In **Quick view**, zoom in on the SEM mode dial to see positions **1–4** and assign an action to any position. To make B3 or another button send different inputs as you turn the dial, configure the dial as a **Modal Switch** and the button as **ButtonM** in VKBDevCfg.
 - Open **Input monitor** to compare the devices Star Citizen saved with the devices Windows sees. Under **Test the SEM mode dial**, press the same button at each position to see the button numbers your controller sends.
@@ -67,17 +68,24 @@ If the bindings look unfamiliar, open **Profile details** to see which installat
 4. Choose **Save game profile…**, enter a new name, and click **Save new profile**. Uplink writes an XML file to `USER/Client/0/Controls/Mappings`. You can do this while playing. The copy contains the layout you opened plus your edits. Any changes Star Citizen saved after you opened it stay in the active profile.
 5. To use the profile now, open **Options → Keybindings → Joystick / HOTAS → Advanced Controls Customization → Control Profiles** in Star Citizen and select it. To use it next time, close the game and choose **Apply for next launch** in Uplink.
 
-When editing an existing saved profile, choose **Save changes** to update it. If that file has changed on disk, enter a new name to keep both versions. You can also select a different saved layout and confirm its replacement.
+Keep Uplink in focus when picking a control with your hardware. If you switch to the game, the editor keeps your selected control and stops any pending input capture.
 
-For a separate file anywhere on your PC, choose **Export XML…** and pick a new filename. Your draft stays open so you can keep editing or save it to the game folder.
+When editing an existing saved profile, choose **Save changes** to update it. If that file has changed on disk, enter a new name to keep both versions. You can also select a different saved layout and confirm its replacement. Uplink accepts one control profile per XML file.
+
+For a separate file anywhere on your PC, choose **Export XML…** and pick a new filename, such as `Flight & mining (2).xml`. Your draft stays open so you can keep editing or save it to the game folder.
 
 ## Apply a preset and switch back
 
 With Star Citizen closed, open the layout picker and select a **Saved layout** or **Game preset**. Desk view previews its bindings. Choose **Apply for next launch**, then **Apply preset**. Once you see **Ready for next launch**, start the game normally. You can also apply a layout you just saved.
 
-Apply matches the selected setup's controllers to the active game profile, including when their joystick slot numbers differ. It replaces bindings for the represented sticks. With **R1-FALCON pedals** on, a layout containing pedal assignments also replaces the pedal bindings. Switch the pedals off to keep their current assignments. Apply preserves the active keyboard, mouse, unrelated controllers and joystick calibration. If a device cannot be identified, the app explains which match it needs.
+Apply matches the selected setup's controllers to the active game profile, including when their joystick slot numbers differ. It replaces bindings for the represented sticks. Apply preserves the active keyboard, mouse, unrelated controllers and joystick calibration. If a device cannot be identified, the app explains which match it needs.
 
-Before each change, HOTAS Uplink saves a dated copy of the entire active `actionmaps.xml` in `USER/Client/0/Profiles/default/HOTAS-Uplink-backups` under the selected installation. To switch back, close the game, open the layout picker, and choose **Restore previous bindings…** under **Binding backup**. Choose the backup you want and confirm. Restoring brings back all control settings in that snapshot, including keyboard or mouse settings you may have changed since.
+- **Apache Button Box and R1-FALCON pedals** have separate slots. Switch the accessory off to leave its bindings alone. With it on, Apply and **Check active bindings** include assignments in the layout, even if you explicitly removed the last one in Uplink. A sticks-only preset leaves the accessory alone.
+- **VKB SEM** can share a joystick slot with a stick. Applying a preset to that stick replaces the shared SEM bindings too, even when the module is hidden.
+
+To switch back, close the game, open the layout picker, and choose **Restore previous bindings…** under **Binding backup**. Choose the backup you want and confirm. Restoring brings back all control settings in that snapshot, including keyboard and mouse settings.
+
+Before Apply or Restore replaces a valid `actionmaps.xml`, Uplink keeps a dated copy in `USER/Client/0/Profiles/default/HOTAS-Uplink-backups` under the selected installation. Restore can reuse a verified copy of the same contents. You can also recover a missing or damaged active profile from an existing backup.
 
 After the game saves its settings, **Check active bindings** compares your named layout with the active bindings on disk. [RSI profile import guide](https://support.robertsspaceindustries.com/hc/en-us/articles/360000183328-Create-export-and-import-custom-profiles)
 

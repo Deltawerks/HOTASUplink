@@ -180,6 +180,24 @@ async function stageBackup(directory, current, previous) {
   return { id, path: finalPath, createdAt };
 }
 
+function canBackUp(current) {
+  if (!current) return false;
+  // Restore must still be able to repair a damaged profile. Do not offer
+  // malformed bytes as a future restore point.
+  try { checkProfile(current.bytes); return true; }
+  catch { return false; }
+}
+
+async function existingBackup(history, revision) {
+  for (const entry of history) {
+    if (backupPattern.exec(entry.id)[2] !== revision) continue;
+    try {
+      if ((await readFile(entry.path)).revision === revision) return entry;
+    } catch { /* A stale or unreadable entry cannot protect the active file. */ }
+  }
+  return null;
+}
+
 async function publishProfile(temp, active, create) {
   if (!create) return fs.rename(temp, active);
   // Linking the complete, flushed staging file publishes it in one step, and
@@ -201,13 +219,13 @@ async function updateActive(options, checkClosed, restoring) {
     const currentRevision = current?.revision ?? null;
     if (options.expectedActiveRevision !== currentRevision) throw new Error(staleMessage);
     const history = await listBackups(files, currentRevision);
-    let backup = history[0] || null;
+    let restoreSource;
     let replacement;
     if (restoring) {
-      backup = history.find(entry => entry.id === options.backupId);
-      if (!backup) throw new Error('The selected backup is unavailable. Refresh and try again.');
-      const saved = await readFile(backup.path);
-      if (saved.revision !== backupPattern.exec(backup.id)[2]) throw new Error('The binding backup changed on disk. Restore was cancelled.');
+      restoreSource = history.find(entry => entry.id === options.backupId);
+      if (!restoreSource) throw new Error('The selected backup is unavailable. Refresh and try again.');
+      const saved = await readFile(restoreSource.path);
+      if (saved.revision !== backupPattern.exec(restoreSource.id)[2]) throw new Error('The binding backup changed on disk. Restore was cancelled.');
       replacement = saved.bytes;
     } else {
       checkProfile(current.bytes);
@@ -217,34 +235,42 @@ async function updateActive(options, checkClosed, restoring) {
     const changed = !current || !replacement.equals(current.bytes);
     const temp = path.join(files.directory, '.hotas-uplink-' + randomUUID() + '.tmp');
     let pending;
+    let previousBackup = null;
     try {
       if (changed) {
         await writeNew(temp, replacement, current?.mode ?? 0o600);
-        if (!restoring) {
-          backup = await stageBackup(files.backups, current, backup);
-          pending = backup.path + '.pending';
+        if (!restoring || canBackUp(current)) {
+          // Switching between known snapshots can reuse a verified copy. A
+          // new in-game edit must survive the restore, just like an apply.
+          if (restoring) previousBackup = await existingBackup(history, currentRevision);
+          if (!previousBackup) {
+            previousBackup = await stageBackup(files.backups, current, history[0]);
+            pending = previousBackup.path + '.pending';
+          }
         }
       }
       if (options.validateSource) await options.validateSource();
       await checkClosed();
       if (((await readActive(files))?.revision ?? null) !== currentRevision) throw new Error(staleMessage);
       if (changed) {
-        if (restoring && backup.path.endsWith('.pending')) {
+        if (restoring && restoreSource.path.endsWith('.pending')) {
           // A committed apply may have been interrupted before publishing the
           // backup name. Keep it in history even after its bytes become active again.
-          const published = path.join(path.dirname(backup.path), backup.id);
-          await fs.rename(backup.path, published);
-          backup.path = published;
+          const published = path.join(path.dirname(restoreSource.path), restoreSource.id);
+          await fs.rename(restoreSource.path, published);
+          restoreSource.path = published;
         }
         await publishProfile(temp, files.active, !current);
         if (pending) {
           const recoverable = pending;
           pending = null; // The backup must survive after committing to the active file.
-          try { await fs.rename(recoverable, backup.path); }
-          catch { backup.path = recoverable; }
+          try { await fs.rename(recoverable, previousBackup.path); }
+          catch { previousBackup.path = recoverable; }
         }
       }
-      return { changed, activeRevision: digest(replacement), backup };
+      const result = { changed, activeRevision: digest(replacement) };
+      return restoring ? { ...result, backup: restoreSource, previousBackup }
+        : { ...result, backup: previousBackup ?? history[0] ?? null };
     } finally {
       if (pending) await fs.rm(pending, { force: true });
       if (changed) await fs.rm(temp, { force: true });

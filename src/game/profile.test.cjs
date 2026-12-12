@@ -5,6 +5,7 @@ const test = require('node:test');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const gameArchive = require('./archive.cjs');
 const { loadProfile, listSources, saveLayout, namedLayoutRevision, listActions, verifyLayout, applyNextLaunch } = require('./profile.cjs');
 const { getActiveFileState, restoreActiveFile } = require('./active-files.cjs');
@@ -397,6 +398,32 @@ test('overwriting checks the reviewed target independently of the source and pub
   assert.deepEqual((await fs.readdir(path.dirname(b))).sort(), [path.basename(source), path.basename(b)].sort());
   await put('user/client/0/Controls/Mappings/notes.xml', '<Notes/>');
   await assert.rejects(namedLayoutRevision(livePath, 'notes.xml'), /Star Citizen saved layout/);
+});
+
+test('ambiguous control profiles cannot be opened, copied or replaced even with a matching revision', async t => {
+  const { livePath, put } = await fixture(t);
+  await put('user/client/0/Profiles/default/actionmaps.xml', '<ActionMaps profileName="active"/>');
+  const filename = 'Pair.xml';
+  const first = '<ActionProfiles profileName="First"/>';
+  for (const xml of [
+    '<ActionMaps>' + first + '<ActionProfiles profileName="Second"/></ActionMaps>',
+    '<ActionMaps><actionmap name="flight"/>' + first + '</ActionMaps>',
+    '<ActionMaps><ActionProfiles>' + first + '</ActionProfiles></ActionMaps>',
+  ]) {
+    const profilePath = await put('user/client/0/Controls/Mappings/' + filename, xml);
+    const expectedRevision = createHash('sha256').update(xml).digest('hex');
+    const overwrite = { filename, expectedRevision };
+    const ambiguous = /Multiple control profiles/;
+    await assert.rejects(loadProfile({ livePath, profilePath }), ambiguous);
+    await assert.rejects(saveLayout({ livePath, profilePath, name: 'First', overwrite }), ambiguous);
+    await assert.rejects(saveLayout({ livePath, profilePath, name: 'Copy', expectedRevision, snapshot: {
+      source: { livePath, path: profilePath, revision: expectedRevision }, bytes: Buffer.from(xml),
+    } }), ambiguous);
+    await assert.rejects(namedLayoutRevision(livePath, filename), ambiguous);
+    await assert.rejects(saveLayout({ livePath, name: 'Replacement', overwrite }), ambiguous);
+    assert.equal(await fs.readFile(profilePath, 'utf8'), xml);
+    assert.deepEqual(await fs.readdir(path.dirname(profilePath)), [filename]);
+  }
 });
 
 test('overwriting refuses a mappings directory redirected to the active profile', async t => {

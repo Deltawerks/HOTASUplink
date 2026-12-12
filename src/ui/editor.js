@@ -125,7 +125,17 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   const preview = node('div', 'editor-preview');
   preview.id = 'editor-preview';
   const assign = button('Assign', 'editor-primary', 'editor-assign');
-  assign.setAttribute('aria-describedby', 'editor-control editor-preview');
+  const captureWarning = node('div', 'editor-capture-warning');
+  captureWarning.id = 'editor-capture-warning';
+  captureWarning.setAttribute('role', 'status');
+  const captureMessage = node('span');
+  const retryCapture = button('Capture again', 'text-button');
+  retryCapture.addEventListener('click', () => {
+    onCapture();
+    routing.querySelector('#editor-capture')?.focus();
+  });
+  captureWarning.append(captureMessage, retryCapture);
+  assign.setAttribute('aria-describedby', 'editor-control editor-capture-warning editor-preview');
   const review = node('section', 'editor-review');
   review.append(preview);
   const browse = button('Browse actions…', 'editor-secondary', 'editor-browse');
@@ -139,7 +149,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
   const picker = node('div', 'editor-action-picker');
   picker.append(fieldHead, searchField, filters, choices, empty);
   filters.append(browse);
-  actionPane.append(picker, assign);
+  actionPane.append(picker, captureWarning, assign);
 
   const browser = node('dialog', 'action-browser');
   const browserHead = node('div', 'dialog-head');
@@ -291,7 +301,10 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     destination.textContent = control ? (state.route?.ok ? routeText(state.route) : state.route?.reason || 'Choose the destination joystick slot.')
       : 'Press a button, move a hat, or select a control on the model or binding sheet.';
     chooseDestination.hidden = !(state.flow === 'action' && control);
-    const needsRouting = control && (state.route?.needsSlot || state.route?.needsCapture);
+    captureWarning.hidden = !state.sharedAxis;
+    captureMessage.textContent = state.sharedAxis ? routeText(state.route) + ' controls ' + state.sharedAxis + '.' : '';
+    retryCapture.disabled = !onCapture || state.busy;
+    const needsRouting = control && (state.route?.needsSlot || state.route?.needsCapture || state.capturing || state.sharedAxis);
     const routeControl = control?.id || '';
     if (routeDetails.dataset.control !== routeControl || needsRouting) routeDetails.open = Boolean(needsRouting);
     const rows = state.route?.assignedRows || control?.rows || [];
@@ -322,9 +335,14 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
       field.append(slots);
       routing.append(field);
     }
-    if (control && state.route?.needsCapture && onCapture) {
-      const capture = button(state.capturing ? 'Cancel capture' : 'Capture physical input', 'editor-secondary', 'editor-capture');
-      if (state.capturing) routing.append(node('p', 'editor-destination', 'Move or press the selected physical control now.'));
+    const canRetry = state.captured || (control?.needsCapture && state.route?.ok);
+    if (control && (state.route?.needsCapture || canRetry) && onCapture) {
+      const capture = button(state.capturing ? 'Cancel capture' : canRetry ? 'Capture again' : 'Capture physical input',
+        'editor-secondary', 'editor-capture');
+      capture.disabled = Boolean(state.busy);
+      if (state.capturing) routing.append(node('p', 'editor-destination', control.kind === 'axis'
+        ? 'Move only the selected axis through part of its range. Keep the stick still.'
+        : 'Press the selected physical control now.'));
       capture.addEventListener('click', () => onCapture());
       routing.append(capture);
     }
@@ -418,7 +436,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
       else if (!state.control && state.waitingForTarget) preview.append(node('p', '', 'Press a control or click it on the model to choose the destination.'));
     }
     if (priorFocus) preview.querySelector('#' + priorFocus)?.focus({ preventScroll: true });
-    assign.disabled = pending || state.busy || !action || !state.control || !routeText(state.route) || state.route?.ok === false ||
+    assign.disabled = pending || state.busy || state.capturing || !action || !state.control || !routeText(state.route) || state.route?.ok === false ||
       state.preview?.ok === false || Boolean(onPick && !state.preview);
   }
 

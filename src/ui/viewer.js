@@ -6,6 +6,7 @@ import { duoSignature, pairDuoProfile, pairWindowsSticks } from '../rig/t16000m-
 import { buildSheet, isPedalToeAxis, isWheelAxis, liveHand, physicalInput } from './bindings.mjs';
 import { actionNames, canLocate, orderedActions, rigLabels } from './rig-labels.mjs';
 import { createMonitor } from './monitor.js';
+import { hasAxisTravel, startLiveInput } from './live-input.mjs';
 import { addIcons } from './icons.js';
 import { createEditSession } from './edit-session.mjs';
 import { createGameHandoff } from './game-handoff.mjs';
@@ -245,7 +246,10 @@ function showWorkspace(editing = editSession.active) {
 }
 function toggleReference() {
   if (editSession.saving) return;
-  if (!reference && editSession.active) returnToEdit = { selected, focus, observed };
+  if (!reference && editSession.active) {
+    editSession.cancelCapture();
+    returnToEdit = { selected, focus, observed };
+  }
   reference = !reference;
   showWorkspace();
   if (!reference && returnToEdit) {
@@ -371,6 +375,7 @@ function setFocus(unit) {
   }
 }
 function updatePage(next) {
+  if (next !== 'rig') editSession.cancelCapture();
   const wasMonitor = page === 'monitor';
   page = next;
   $('page-title').textContent = pages[page];
@@ -837,7 +842,7 @@ function addLiveStickFields(root, windows) {
     area.append(buttons[hand]);
   }
   area.append(message);
-  duoCapture = { refresh, press(id) {
+  duoCapture = { refresh, cancel() { listening = null; refresh(); }, press(id) {
     if (!listening || !hardware.some(d => d.id === id && isT16000m(d) && d.readable !== false)) return;
     const other = listening === 'left' ? 'right' : 'left';
     if (windows[other] === id) delete windows[other];
@@ -1246,7 +1251,7 @@ function applyInput(event, wheelMoved = false) {
   if (document.hidden || $('controller-welcome').open) return;
   const editing = editSession.active && !reference;
   if (editing) {
-    if (editSession.saving || page !== 'rig' || document.querySelector('dialog[open]')) return;
+    if (!document.hasFocus() || editSession.saving || page !== 'rig' || document.querySelector('dialog[open]')) return;
     if (editSession.capture(event, mapped) || (event.type === 'axis' && !wheelMoved)) return;
   }
   if (!item || release) return;
@@ -1273,16 +1278,6 @@ function flushAxis() {
   lastAxisTime = performance.now();
   applyInput(event);
 }
-// These levers stay where they are set. Measure travel from the last accepted
-// position so a slow turn works anywhere on the wheel, even around its midpoint.
-function hasAxisTravel(positions, event, threshold) {
-  if (!Number.isFinite(event.value)) return false;
-  const key = event.id + '/' + event.axis;
-  const from = positions.get(key) ?? event.value - (Number.isFinite(event.delta) ? event.delta : 0);
-  const moved = Math.abs(event.value - from) >= threshold;
-  positions.set(key, moved ? event.value : from);
-  return moved;
-}
 function input(event) {
   if (event.type === 'devices') {
     clearAxis();
@@ -1296,6 +1291,7 @@ function input(event) {
     return;
   }
   monitor.record(event);
+  if ($('picker').open && (document.hidden || !document.hasFocus())) return;
   if (identifyBoxPress && $('picker').open) {
     if (event.type === 'button' && event.pressed && hardware.filter(isApacheBox).length === 1 &&
         hardware.some(device => device.id === event.id && isApacheBox(device))) identifyBoxPress(event.button);
@@ -1306,10 +1302,16 @@ function input(event) {
     return;
   }
   if (event.type === 'axis') {
-    if (document.hidden) return;
+    if (document.hidden || (editSession.active && !reference && !document.hasFocus())) return;
     const mapped = physicalInput(event, hardware, controllerSetup.controlsByDevice, controllerSetup.family);
     if (axisIdentifiers.length && $('picker').open) {
       for (const identifier of axisIdentifiers) identifier.record(event, mapped);
+      return;
+    }
+    // Capture needs each axis sample, even when another axis jitters in the same frame.
+    if (editSession.capturing && !reference) {
+      clearAxis();
+      applyInput(event);
       return;
     }
     if (controlForInput(mapped)?.group === 'throttle' && hasAxisTravel(wheelPositions, event, 0.05) && page !== 'monitor') {
@@ -1318,8 +1320,7 @@ function input(event) {
       return;
     }
     latestAxis = event;
-    // The raw monitor already follows each axis. Outside it, passive highlighting
-    // can sample ongoing motion while armed capture still sees the next frame.
+    // The raw monitor already follows each axis. Passive highlighting can sample ongoing motion.
     if (page === 'monitor' || inputFrame || axisTimer) return;
     // A visible second-monitor reference still follows the sticks while the
     // game has focus. Sample continuous axes less often in that case.
@@ -1473,8 +1474,7 @@ async function welcomeOnStartup() {
   rememberSetup();
 }
 setupSelect.disabled = true;
-const unsubscribe = window.viewer.onInput(input);
-const [initial] = await Promise.all([window.viewer.state(), welcomeOnStartup()]);
+const { initial, unsubscribe } = await startLiveInput(window.viewer, input, welcomeOnStartup);
 function openControllerScene() {
   rig?.dispose();
   rig = null;
@@ -1544,6 +1544,13 @@ setupSelect.onchange = async () => {
     setupSelect.disabled = false;
   }
 };
+window.addEventListener('blur', () => {
+  clearAxis();
+  wheelPositions.clear();
+  editSession.cancelCapture();
+  for (const identifier of axisIdentifiers) identifier.cancel();
+  duoCapture?.cancel();
+});
 document.addEventListener('visibilitychange', () => {
   monitor.setVisible(page === 'monitor' && !document.hidden);
   if (document.hidden) { clearAxis(); return; }
@@ -1559,9 +1566,7 @@ window.addEventListener('pagehide', event => {
 });
 livePath = initial.livePath;
 compatibilityMode = Boolean(initial.compatibilityMode);
-streamStatus = initial.status;
-receiveDevices(initial.devices);
-monitor.setStatus(streamStatus);
+renderDevices();
 await loadControllerLayout();
 setupSelect.disabled = false;
 if (initial.startEditing && !sourceError) $('edit-layout').click();

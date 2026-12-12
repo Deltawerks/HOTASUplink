@@ -14,6 +14,7 @@ export function createNextLaunch({ bridge, isEditing, onRestored }) {
   const title = byId('next-launch-title');
   const summary = byId('next-launch-summary');
   const detail = byId('next-launch-detail');
+  const sem = byId('next-launch-sem');
   const install = byId('next-launch-install');
   const backupChoice = byId('backup-choice');
   const backupVersion = byId('backup-version');
@@ -54,9 +55,12 @@ export function createNextLaunch({ bridge, isEditing, onRestored }) {
     title.textContent = restore ? 'Restore previous bindings' : 'Apply for next launch';
     summary.textContent = restore ? 'Restore this installation’s active profile from its backup?'
       : 'Use “' + saved.name + '” for the next Star Citizen launch?';
-    detail.textContent = restore ? 'This restores the full control profile, replacing control changes made since the backup.'
+    detail.textContent = restore ? 'Restore replaces all bindings, including keyboard and mouse. Uplink keeps a backup of your current profile if it is valid.'
       : 'HOTAS Uplink will back up the active profile, then update bindings for ' +
         (saved.setupName || 'your controllers') + (saved.scope?.pedals ? ' and the rudder pedals.' : saved.scope?.apache ? ' and the Apache Button Box.' : '.');
+    sem.textContent = !restore && saved.scope?.family === 'vkb'
+      ? 'If your SEM shares a stick’s joystick slot, applying this preset replaces its bindings too, even when SEM is set to Off.'
+      : '';
     status.textContent = 'Checking the game and active profile…';
     confirm.textContent = restore ? 'Restore bindings' : 'Apply preset';
     confirm.hidden = false;
@@ -107,7 +111,9 @@ export function createNextLaunch({ bridge, isEditing, onRestored }) {
       title.textContent = restore ? 'Bindings restored' : 'Ready for next launch';
       summary.textContent = restore ? 'The backed-up active profile is in place.'
         : (result.changed ? 'Applied “' + saved.name + '”.' : 'The active bindings already match “' + saved.name + '”.');
-      detail.textContent = result.backup?.path ? 'Backup file · ' + result.backup.path : '';
+      sem.textContent = '';
+      const preserved = restore ? result.previousBackup : (result.changed ? result.backup : null);
+      detail.textContent = preserved?.path ? 'Previous profile backed up to ' + preserved.path : '';
       backupChoice.hidden = true;
       const count = result.unlistedActionCount;
       status.textContent = !restore && count > 0

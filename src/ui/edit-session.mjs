@@ -1,5 +1,5 @@
 import { createEditor } from './editor.js';
-import { isPedalToeAxis } from './bindings.mjs';
+import { matchesCapture, semAxisConflict } from './live-input.mjs';
 import { applyDraft, draftDevices, previewEdit, resolveTarget, saveEdits, stageEdit } from './edit-draft.mjs';
 
 function routeSignature(rows = []) {
@@ -92,7 +92,7 @@ export function createEditSession({ context, redraw, onMode, onSaved }) {
   }
 
   function render() {
-    const { control: selected, profile, livePath, sourceName, sourceId, loading } = context();
+    const { control: selected, profile, livePath, sourceName, sourceId, loading, sheet } = context();
     if (flow === 'action' && destinationId && destinationId !== selected?.id) clearDestination();
     const control = chosenControl(selected);
     const toggle = document.getElementById('edit-layout');
@@ -107,13 +107,16 @@ export function createEditSession({ context, redraw, onMode, onSaved }) {
       previous = null;
     }
     const route = editing ? targetFor(control) : null;
+    const bindings = (draft || profile).bindings;
+    const captured = captures.has(control?.id);
     editor.setState({
       editing, flow, waitingForTarget: waitingForTarget(), control, route, actions: catalog, catalogError, busy: saving,
       preview: previewFor(route), pickedAction: action, previous,
-      bindings: (draft || profile).bindings, changes: history.map(h => h.summary),
+      bindings, changes: history.map(h => h.summary),
       sourceName, sourceId, sourceRevision: profile.source.revision,
       saveLocation: livePath.replace(/[\\/]$/, '') + '\\USER\\Client\\0\\Controls\\Mappings',
-      capturing: Boolean(armed),
+      capturing: Boolean(armed), captured,
+      sharedAxis: captured && !armed ? semAxisConflict(control, route, sheet, bindings) : '',
     });
     toggle.disabled = loading || saving;
   }
@@ -170,7 +173,7 @@ export function createEditSession({ context, redraw, onMode, onSaved }) {
 
   function assign(picked, selectedControl) {
     const { control } = context();
-    if (saving || !chosenControl(control) || selectedControl?.id !== control.id ||
+    if (armed || saving || !chosenControl(control) || selectedControl?.id !== control.id ||
         action?.context !== picked?.context || action?.action !== picked?.action) return;
     const target = targetFor(control);
     const preview = previewFor(target);
@@ -265,20 +268,7 @@ export function createEditSession({ context, redraw, onMode, onSaved }) {
   function capture(event, mapped) {
     if (!armed) return false;
     const { control, hardware } = context();
-    if (control?.id !== armed || !mapped) return true;
-    const device = hardware.find(d => d.id === event.id);
-    if (!device || !['left', 'right', 'pedals'].includes(mapped.host)) return true;
-    if ((control.device === 'pedals') !== (mapped.host === 'pedals')) return true;
-    if (control.device === 'sem' && !/\bSEM\b/i.test(device?.name || '')) return true;
-    const valid = control.kind === 'axis' ? event.type === 'axis'
-      : event.type === 'button' && event.pressed;
-    if (!valid) return true;
-    if (control.device === 'pedals' && control.needsCapture) {
-      if (!isPedalToeAxis(mapped.raw) || mapped.raw === control.otherToeInput || !Number.isFinite(event.value)) return true;
-      const baseline = captureOrigins.get(mapped.raw) ?? event.value - (event.delta || 0);
-      captureOrigins.set(mapped.raw, baseline);
-      if (Math.abs(event.value - baseline) < 0.15) return true;
-    }
+    if (control?.id !== armed || !matchesCapture(control, event, mapped, hardware, captureOrigins)) return true;
     captures.set(armed, { device: control.device, host: mapped.host, raw: mapped.raw, controlId: armed });
     armed = null;
     previous = null;
@@ -291,6 +281,13 @@ export function createEditSession({ context, redraw, onMode, onSaved }) {
     get draft() { return draft; },
     get dirty() { return saving || edits.length > 0; },
     get saving() { return saving; },
+    get capturing() { return Boolean(armed); },
+    cancelCapture() {
+      if (!armed) return;
+      armed = null;
+      captureOrigins.clear();
+      render();
+    },
     get waitingForTarget() { return waitingForTarget(); },
     get stagedControlIds() { return stagedControlIds(); },
     open, render, capture, acceptControl, hasStagedRoute,

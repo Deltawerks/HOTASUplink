@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { readXml, serializeXml } = require('./xml.cjs');
+const { readXml, serializeXml, profileIn } = require('./xml.cjs');
 const { lockProfile, readProfileFile } = require('./active-files.cjs');
 const { isJoystickBinding, occupied, defaultJoystickRows, canonicalJoystickRows } = require('./joystick-bindings.cjs');
 const { normalizeActivationMode } = require('../ui/binding-gesture.mjs');
@@ -14,6 +14,7 @@ const element = (tag, attrs = {}) => ({ tag, attrs, children: [] });
 const side = value => value === 'left' || value === 'right';
 const routable = value => side(value) || value === 'pedals' || value === 'apache';
 const validSlot = n => Number.isInteger(n) && n >= 1 && n <= 8;
+const bindingSlot = row => Number(/^js(\d+)_/i.exec(row.attrs.input)[1]);
 const physicalKeyPattern = /^(?:button(?:[1-9]\d{0,2})|(?:flaps|gear)-axis|flaps-position-[23])$/;
 const gameInputPattern = /^(?:button[1-9]\d{0,2}|hat[1-9]\d*_(?:up|down|left|right|rightup|rightdown|leftup|leftdown)|x|y|z|rotx|roty|rotz|slider[1-9]\d*)$/;
 
@@ -60,6 +61,35 @@ function hostHint(route) {
   const family = route.family || stickFamily(route);
   const suffix = isStickFamily(family) && family !== 'vkb' ? ' ' + family : '';
   return '<!-- HOTAS UPLINK HOST v1 ' + route.slot + ' ' + route.device + suffix + ' -->';
+}
+
+function accessoryOptions(profile, registry) {
+  const options = [];
+  for (const opt of profile?.children || []) {
+    if (opt.tag !== 'options' || opt.attrs.type !== 'joystick') continue;
+    const slot = Number(opt.attrs.instance), role = registry.get(slot)?.device;
+    if (role === 'apache' || role === 'pedals') {
+      options.push({ opt, slot, marker: '<!-- HOTAS UPLINK SCOPE v1 ' + slot + ' ' + role + ' -->' });
+    }
+  }
+  return options;
+}
+
+function layoutSlots(profile, registry) {
+  const slots = new Set();
+  for (const { opt, slot, marker } of accessoryOptions(profile, registry)) {
+    if ((opt.provenanceComment ?? bodyOf(opt)).includes(marker)) slots.add(slot);
+  }
+  for (const group of profile?.children || []) {
+    if (group.tag !== 'actionmap') continue;
+    for (const action of group.children) {
+      if (action.tag !== 'action') continue;
+      for (const row of action.children) {
+        if (isJoystickBinding(row)) slots.add(bindingSlot(row));
+      }
+    }
+  }
+  return slots;
 }
 
 function child(parent, tag, attrs = {}) {
@@ -149,7 +179,7 @@ function sameTarget(row, target, def, activationKey = String) {
     (target.activationMode == null || activationKey(target.activationMode) === activationKey(activation));
 }
 
-function applyEdit(root, def, edit, registry, deviceRole) {
+function applyEdit(root, def, edit, registry, deviceRole, originalSlots) {
   const group = child(root, 'actionmap', { name: def.context });
   const action = child(group, 'action', { name: def.action });
   const prior = action.children.filter(isJoystickBinding);
@@ -164,6 +194,8 @@ function applyEdit(root, def, edit, registry, deviceRole) {
     matches = alternatives;
   }
   let selected = matches[0];
+  // An inherited assignment selected for editing has no source XML row.
+  if (selected && !prior.includes(selected)) originalSlots?.add(bindingSlot(selected));
   const matchingDevices = [...registry.values()].filter(d => d.device === edit.device);
   const slot = edit.slot ?? edit.previous?.slot ?? (matchingDevices.length === 1 ? matchingDevices[0].slot : undefined);
   if (!validSlot(slot)) throw new Error('Choose a game joystick slot before saving the binding.');
@@ -244,6 +276,7 @@ async function readNamedLayout(livePath, filename) {
     const { bytes, revision, mode } = await readProfileFile(path.join(directory, filename));
     const root = readXml(bytes);
     if (root.tag !== 'ActionMaps' && root.tag !== 'ActionProfiles') throw new Error('Expected a Star Citizen saved layout.');
+    profileIn(root);
     return { revision, mode };
   } catch (error) {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw new Error('The saved layout no longer exists. Choose a layout again.');
@@ -315,8 +348,10 @@ async function writeLayout({ livePath, name, profile, blank, devices = [], edits
     if (typeof overwrite.expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(overwrite.expectedRevision)) {
       throw new Error('Review the saved layout before replacing it.');
     }
-    // For an existing file the name is XML display text. Legacy profile names
-    // need not satisfy the narrower rules for generating a new Windows filename.
+  }
+  if (overwrite || exportPath) {
+    // With an explicit destination, only the XML label comes from name.
+    // The actual filename is checked separately before opening the file.
     if (typeof name !== 'string' || !name.trim() || /[\x00-\x1f\uFFFE\uFFFF]/u.test(name)) throw new Error('Enter a valid layout name.');
   } else checkName(name);
   if (!Array.isArray(edits) || !Array.isArray(devices)) throw new Error('Invalid layout edits or devices.');
@@ -353,12 +388,22 @@ async function writeLayout({ livePath, name, profile, blank, devices = [], edits
       action.children.push(element('rebind', { input: 'js' + slot + '_ ' }));
     }
   }
+  const accessories = edits.length ? accessoryOptions(root, registry) : [];
+  const originalSlots = accessories.length ? layoutSlots(root, registry) : null;
   for (const edit of edits) {
     const def = catalog.definitions.get(edit.context + '/' + edit.action);
     // Older layouts can contain retired game actions. applyEdit requires the
     // selected source row to exist and be unique before clearing it.
     if (!def && !(edit.input === null && edit.previous)) throw new Error('This action is absent from the installed game catalog.');
-    applyEdit(root, def || { context: edit.context, action: edit.action }, edit, registry, deviceRole);
+    applyEdit(root, def || { context: edit.context, action: edit.action }, edit, registry, deviceRole, originalSlots);
+  }
+  // Removing or moving a shared binding can erase the last row for a device.
+  // Retain that intent across saves without adding a phantom game binding.
+  if (originalSlots) {
+    const remainingSlots = layoutSlots(root, registry);
+    for (const { opt, slot, marker } of accessories) {
+      if (originalSlots.has(slot) && !remainingSlots.has(slot)) opt.provenanceComment = marker;
+    }
   }
   ensureHeaderDevices(root, header, registry);
   const categories = child(header, 'categories');
@@ -374,4 +419,4 @@ async function writeLayout({ livePath, name, profile, blank, devices = [], edits
   return { name, path: result, filename, revision, sourceId: 'export:' + filename };
 }
 
-module.exports = { writeLayout, namedLayoutRevision, readSemHint, readPhysicalHint, physicalHintComment, readHostHint, hostHint, semSignature: physicalSignature };
+module.exports = { writeLayout, namedLayoutRevision, readSemHint, readPhysicalHint, physicalHintComment, readHostHint, hostHint, layoutSlots, semSignature: physicalSignature };

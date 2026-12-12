@@ -1,7 +1,7 @@
 'use strict';
 
-const { readXml, serializeXml } = require('./xml.cjs');
-const { readSemHint, readPhysicalHint, physicalHintComment } = require('./export.cjs');
+const { readXml, serializeXml, profileIn } = require('./xml.cjs');
+const { readSemHint, readPhysicalHint, physicalHintComment, layoutSlots } = require('./export.cjs');
 const { isStickFamily, stickFamily } = require('../rig/device-identity.mjs');
 const { isJoystickBinding, occupied, defaultJoystickRows, effectiveJoystickRows, canonicalJoystickRows } = require('./joystick-bindings.cjs');
 
@@ -10,16 +10,6 @@ const children = (node, tag) => node?.children.filter(child => child.tag === tag
 const slotOf = input => Number(/^js(\d+)_/i.exec(input || '')?.[1]);
 const hand = device => device === 'left' || device === 'right';
 const productId = product => product.trim().replace(/\s+/g, ' ').toLowerCase();
-
-function profileIn(root) {
-  if (!root || !['ActionMaps', 'ActionProfiles'].includes(root.tag)) throw new Error('Expected a game control profile.');
-  const wrapped = children(root, 'ActionProfiles');
-  if (wrapped.length > 1 || (wrapped.length && (root.tag !== 'ActionMaps' ||
-      root.children.some(node => ['options', 'actionmap', 'modifiers'].includes(node.tag))))) {
-    throw new Error('Multiple control profiles were found in one file.');
-  }
-  return wrapped[0] || root;
-}
 
 function documentText(root) {
   if (!root.xml) throw new Error('The active controls must be a text XML document.');
@@ -60,16 +50,9 @@ function routesFor(source, active, scope, presetProfile) {
       (scope.apache !== undefined && (typeof scope.apache !== 'boolean' || (scope.apache && scope.family !== 'thrustmaster'))))) {
     throw new Error('Choose a supported controller setup before applying or checking a layout.');
   }
-  // An export may declare the connected pedals without assigning them. Applying
-  // a sticks-only preset must leave those active axes alone even when visible.
-  const assignedSlots = new Set();
-  if (scope?.pedals || scope?.apache) {
-    for (const group of children(presetProfile, 'actionmap')) {
-      for (const action of children(group, 'action')) {
-        for (const row of action.children.filter(isJoystickBinding)) assignedSlots.add(slotOf(row.attrs.input));
-      }
-    }
-  }
+  // Merely declaring a connected accessory in a sticks-only layout must not
+  // clear its live assignments. Include explicit bindings and authored clears.
+  const assignedSlots = scope?.pedals || scope?.apache ? layoutSlots(presetProfile, source) : new Set();
   const routes = new Map(), targetSlots = new Set();
   for (const saved of source.values()) {
     const pedals = saved.device === 'pedals';

@@ -173,4 +173,18 @@ function readXml(bytes) {
   return bytes.subarray(0, 8).equals(Buffer.from('CryXmlB\0')) ? readBinaryXml(bytes) : readTextXml(bytes.toString('utf8'));
 }
 
-module.exports = { readXml, serializeXml };
+// Star Citizen exports a flat ActionMaps or ActionProfiles document. Its active
+// file may wrap one ActionProfiles. Never silently select a subset for editing.
+function profileIn(root) {
+  if (!root || !['ActionMaps', 'ActionProfiles'].includes(root.tag)) throw new Error('Expected a Star Citizen action mapping.');
+  const wrapped = root.children.filter(child => child.tag === 'ActionProfiles');
+  if (root.children.some(child => child.tag === 'ActionMaps') || wrapped.length > 1 ||
+      (wrapped.length && (root.tag !== 'ActionMaps' ||
+        root.children.some(child => ['options', 'actionmap', 'modifiers'].includes(child.tag)) ||
+        wrapped[0].children.some(child => ['ActionProfiles', 'ActionMaps'].includes(child.tag))))) {
+    throw new Error('Multiple control profiles were found in one file. Choose a file with a single profile.');
+  }
+  return wrapped[0] || root;
+}
+
+module.exports = { readXml, serializeXml, profileIn };

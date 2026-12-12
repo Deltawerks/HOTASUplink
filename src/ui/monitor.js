@@ -131,6 +131,7 @@ function makeDialCheck(page) {
   reset.addEventListener('click', clear);
   selector.addEventListener('change', clear);
   function cancelPending() { if (armed) { disarm(); update(); } }
+  window.addEventListener('blur', cancelPending);
   panel.addEventListener('toggle', () => { if (!panel.open) cancelPending(); });
   const observer = new MutationObserver(() => { if (page.hidden) cancelPending(); });
   observer.observe(page, { attributes: true, attributeFilter: ['hidden'] });
@@ -159,7 +160,7 @@ function makeDialCheck(page) {
       update();
     },
     record(event) {
-      if (!armed || !panel.open || page.hidden || event.type !== 'button' || event.id !== selector.value) return;
+      if (!armed || !panel.open || page.hidden || !document.hasFocus() || event.type !== 'button' || event.id !== selector.value) return;
       if (event.pressed && pressed == null) pressed = event.button;
       if (!event.pressed && pressed === event.button) {
         samples[selected] = event.button;
@@ -167,7 +168,7 @@ function makeDialCheck(page) {
       }
       update();
     },
-    dispose() { observer.disconnect(); panel.remove(); },
+    dispose() { window.removeEventListener('blur', cancelPending); observer.disconnect(); panel.remove(); },
   };
 }
 

@@ -31,7 +31,7 @@ async function fixture(t) {
   return { livePath, active, directory, status, apply, restore };
 }
 
-test('each changed apply protects its immediate predecessor; repeat apply/restore are idempotent', async t => {
+test('apply and restore protect their predecessors and repeating a selected restore is idempotent', async t => {
   const f = await fixture(t);
   assert.equal((await f.status()).canRestore, false);
   const first = await f.apply(xml(2));
@@ -45,12 +45,39 @@ test('each changed apply protects its immediate predecessor; repeat apply/restor
   assert.deepEqual(await fs.readFile(first.backup.path), xml(1));
   assert.deepEqual((await f.status()).backups.map(entry => entry.id), [second.backup.id, first.backup.id]);
   await assert.rejects(f.restore('../actionmaps.xml'), /selected backup is unavailable/);
-  assert.equal((await f.restore(first.backup.id)).changed, true);
+  const restored = await f.restore(first.backup.id);
+  assert.equal(restored.changed, true);
+  assert.equal(restored.backup.id, first.backup.id);
+  assert.deepEqual(await fs.readFile(restored.previousBackup.path), xml(3));
   assert.deepEqual(await fs.readFile(f.active), xml(1));
-  assert.equal((await f.restore(first.backup.id)).changed, false);
-  assert.equal((await f.restore()).changed, true);
-  assert.deepEqual(await fs.readFile(f.active), xml(2));
+  const repeated = await f.restore(first.backup.id);
+  assert.equal(repeated.changed, false);
+  assert.equal(repeated.previousBackup, null);
+  const undo = await f.restore();
+  assert.equal(undo.changed, true);
+  assert.equal(undo.previousBackup.id, first.backup.id);
+  assert.deepEqual(await fs.readFile(f.active), xml(3));
   assert.equal((await f.restore()).changed, false);
+  assert.equal((await f.status()).backups.length, 3);
+});
+
+test('restore preserves newer in-game edits including non-joystick bindings and ignores corrupt duplicates', async t => {
+  const f = await fixture(t);
+  const first = await f.apply(xml(2));
+  const edited = Buffer.from(xml(3).toString().replace('js1_button3', 'kb1_l'));
+  await fs.writeFile(f.active, edited);
+  const restored = await f.restore(first.backup.id);
+  assert.deepEqual(await fs.readFile(f.active), xml(1));
+  assert.deepEqual(await fs.readFile(restored.previousBackup.path), edited);
+  assert.equal((await f.status()).backup.id, restored.previousBackup.id);
+  await f.restore(restored.previousBackup.id);
+  assert.deepEqual(await fs.readFile(f.active), edited);
+  assert.equal((await f.status()).backups.length, 2);
+  // The digest in the filename alone is not proof that a usable copy exists.
+  await fs.writeFile(restored.previousBackup.path, xml(9));
+  const retry = await f.restore(first.backup.id);
+  assert.notEqual(retry.previousBackup.id, restored.previousBackup.id);
+  assert.deepEqual(await fs.readFile(retry.previousBackup.path), edited);
 });
 
 test('restores older backups beside new snapshots, including an interrupted legacy apply', async t => {
@@ -62,12 +89,13 @@ test('restores older backups beside new snapshots, including an interrupted lega
   const legacyBackup = path.join(previous, first.backup.id);
   await fs.rename(legacyBackup, legacyBackup + '.pending');
   assert.equal((await f.status()).backup.path, legacyBackup + '.pending');
-  await f.restore(first.backup.id);
+  const restored = await f.restore(first.backup.id);
   assert.deepEqual(await fs.readFile(f.active), xml(1));
   assert.deepEqual(await fs.readFile(legacyBackup), xml(1));
+  assert.deepEqual(await fs.readFile(restored.previousBackup.path), xml(2));
   const second = await f.apply(xml(3));
   assert.equal(path.dirname(second.backup.path), path.join(f.directory, 'HOTAS-Uplink-backups'));
-  assert.deepEqual((await f.status()).backups.map(backup => backup.id), [second.backup.id, first.backup.id]);
+  assert.deepEqual((await f.status()).backups.map(backup => backup.id), [second.backup.id, restored.previousBackup.id, first.backup.id]);
 });
 
 test('game launch, process-check failure and stale source or active XML abort without dropping a good backup', async t => {
@@ -93,6 +121,25 @@ test('game launch, process-check failure and stale source or active XML abort wi
   assert.deepEqual(await fs.readdir(path.dirname(previous.backup.path)), [previous.backup.id]);
 });
 
+test('restore cancels safely if the current settings cannot be backed up or change mid-operation', async t => {
+  const f = await fixture(t);
+  const { backup } = await f.apply(xml(2));
+  const rename = fs.rename;
+  const failure = t.mock.method(fs, 'rename', (from, to) => {
+    if (to.endsWith('.pending')) throw new Error('Unable to publish test backup');
+    return rename(from, to);
+  });
+  try { await assert.rejects(f.restore(), /Unable to publish test backup/); }
+  finally { failure.mock.restore(); }
+  assert.deepEqual(await fs.readFile(f.active), xml(2));
+  let checks = 0;
+  await assert.rejects(f.restore(backup.id, async () => {
+    if (++checks === 2) await fs.writeFile(f.active, xml(9));
+  }), /active game settings changed/);
+  assert.deepEqual(await fs.readFile(f.active), xml(9));
+  assert.deepEqual(await fs.readdir(path.dirname(backup.path)), [backup.id]);
+});
+
 test('missing profiles and malformed replacements are rejected; validated backups recover malformed active data', async t => {
   const f = await fixture(t);
   await assert.rejects(f.apply('<ActionMaps>'), /XML/);
@@ -103,7 +150,7 @@ test('missing profiles and malformed replacements are rejected; validated backup
   assert.equal(damaged.canApply, false);
   assert.equal(damaged.canRestore, true);
   await assert.rejects(f.apply(xml(3)), /XML/);
-  await f.restore();
+  assert.equal((await f.restore()).previousBackup, null);
   assert.deepEqual(await fs.readFile(f.active), xml(1));
   await fs.writeFile(first.backup.path, xml(9));
   await assert.rejects(f.restore(), /backup changed/);
@@ -145,7 +192,9 @@ test('restore recreates a missing active file only if the reviewed empty destina
   finally { race.mock.restore(); }
   assert.deepEqual(await fs.readFile(f.active), xml(3));
   await fs.unlink(f.active);
-  assert.equal((await f.restore()).changed, true);
+  const restored = await f.restore();
+  assert.equal(restored.changed, true);
+  assert.equal(restored.previousBackup, null);
   assert.deepEqual(await fs.readFile(f.active), xml(1));
   assert.equal((await f.status()).canApply, true);
   assert.equal((await f.restore()).changed, false);
@@ -163,10 +212,12 @@ test('a pending transaction survives interruption on either side of the active-f
   // After the active rename, that same pending file is a recoverable snapshot.
   await fs.writeFile(f.active, xml(3));
   assert.equal((await f.status()).backup.id, second.backup.id);
-  assert.equal((await f.restore()).changed, true);
+  const restored = await f.restore();
+  assert.equal(restored.changed, true);
   assert.deepEqual(await fs.readFile(f.active), xml(2));
-  assert.equal((await f.status()).backup.id, second.backup.id);
-  assert.equal((await f.restore()).changed, false);
+  assert.deepEqual(await fs.readFile(restored.previousBackup.path), xml(3));
+  assert.deepEqual((await f.status()).backups.map(b => b.id), [restored.previousBackup.id, second.backup.id, first.backup.id]);
+  assert.equal((await f.restore(second.backup.id)).changed, false);
 });
 
 test('competing writes to a single installation cannot both pass the initial revision check', async t => {

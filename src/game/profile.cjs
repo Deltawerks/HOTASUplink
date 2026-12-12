@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const gameArchive = require('./archive.cjs');
-const { readXml, serializeXml } = require('./xml.cjs');
+const { readXml, serializeXml, profileIn } = require('./xml.cjs');
 const { starters, definitionsForStarter, validatedPedalAxes, createStarterProfile } = require('./starter-layouts.cjs');
 const { falconStarterId } = require('../rig/falcon-starter.mjs');
 const { writeLayout, namedLayoutRevision, readPhysicalHint, readHostHint } = require('./export.cjs');
@@ -296,7 +296,7 @@ async function readSource(livePath, profilePath, catalog, pedalAxes) {
   const file = isBuiltin ? profilePath : path.resolve(livePath, profilePath || active);
   const kind = isBuiltin ? 'builtin' : path.relative(active, file) === '' ? 'active' : 'export';
   const source = { kind, path: file, livePath, build: await buildVersion(livePath), name: '', modifiedAt: null, revision: null };
-  let root, profile, bytes;
+  let bytes;
   if (kind !== 'builtin') {
     const stat = await optionalStat(file);
     if (!stat && kind === 'active') return { source: { ...source, kind: 'blank', name: 'No active game profile' }, profile: null };
@@ -304,18 +304,14 @@ async function readSource(livePath, profilePath, catalog, pedalAxes) {
     source.modifiedAt = stat.mtime.toISOString();
     bytes = await readLimited(file, 16 * 1024 * 1024);
     source.revision = crypto.createHash('sha256').update(bytes).digest('hex');
-    root = readXml(bytes);
-    if (root.tag !== 'ActionMaps' && root.tag !== 'ActionProfiles') throw new Error('Expected a Star Citizen action mapping.');
-    profile = nodes(root, 'ActionProfiles')[0] || root;
-  }
-  if (isBuiltin) {
+  } else {
     const packed = catalog.builtins.get(profilePath);
     if (!packed) throw new Error('This game preset is unavailable in the installed game data.');
     bytes = packed.bytes;
-    root = readXml(bytes);
-    profile = nodes(root, 'ActionProfiles')[0] || root;
     source.revision = packed.revision;
   }
+  const root = readXml(bytes);
+  const profile = profileIn(root);
   source.name = isBuiltin ? presets[profilePath].name : profile.attrs.profileName || path.basename(file);
   return { source, profile, root, bytes };
 }
@@ -380,8 +376,7 @@ async function saveLayout(options) {
     }
     source = snapshot.source;
     catalog = snapshot.catalog;
-    const root = readXml(snapshot.bytes);
-    profile = nodes(root, 'ActionProfiles')[0] || root;
+    profile = profileIn(readXml(snapshot.bytes));
   } else {
     catalog = await catalogFor(livePath);
     if (!options.blank) ({ profile, source } = await readSource(livePath, options.profilePath, catalog, options.pedalAxes));
@@ -423,7 +418,7 @@ async function applyNextLaunch({ livePath, profilePath, expectedRevision, expect
     livePath, expectedActiveRevision,
     transform(bytes) {
       const activeRoot = readXml(bytes);
-      const activeProfile = nodes(activeRoot, 'ActionProfiles')[0] || activeRoot;
+      const activeProfile = profileIn(activeRoot);
       const activeDevices = readRig(activeProfile, undefined, definitions, duo?.activeHands).devices;
       const selected = routesFor(presetDevices, activeDevices, scope, preset.profile).routes;
       unlistedActions = new Set(bindings.filter(row => selected.has(row.slot)).map(row => idFor(row.context, row.action)).filter(id => !definitions.has(id)));
