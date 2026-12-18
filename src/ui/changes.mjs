@@ -1,10 +1,13 @@
-const devices = { left: 'Left stick', right: 'Right stick', sem: 'SEM', apache: 'Apache', pedals: 'Pedals' };
+import { primaryLabel } from './bindings.mjs';
 
-function bindingText(row) {
+const devices = { sem: 'SEM', apache: 'Apache', pedals: 'Pedals' };
+
+function bindingText(row, family) {
+  const device = row.physicalDevice || row.device;
   const input = row.input.replace(/\bbutton(\d+)\b/gi, 'B$1').toUpperCase();
   const slot = 'JS' + row.slot + (row.targetSlot && row.targetSlot !== row.slot ? ' → JS' + row.targetSlot : '');
   const attributes = Object.entries(row.inputAttributes || {}).map(([key, value]) => key + '=' + value);
-  return [devices[row.physicalDevice || row.device], slot + ' / ' + input, row.gesture,
+  return [primaryLabel(device, family) || devices[device], slot + ' / ' + input, row.gesture,
     row.multiTap > 1 && row.activationMode, ...attributes, row.origin === 'default' && 'Default'].filter(Boolean).join(' · ');
 }
 
@@ -19,9 +22,9 @@ function cell(text, detail) {
   return span;
 }
 
-function assignments(rows) {
+function assignments(labels) {
   const column = document.createElement('span');
-  if (rows.length) column.append(...rows.map(row => cell(bindingText(row))));
+  if (labels.length) column.append(...labels.map(label => cell(label)));
   else {
     column.className = 'changes-empty';
     column.textContent = 'Unassigned';
@@ -73,7 +76,7 @@ export function createChanges(onReview) {
     review.disabled = !selected;
     list.classList.toggle('no-results', shown === 0);
   }
-  function row(change, duplicate) {
+  function row(change, duplicate, family) {
     const { label, contextLabel, action, saved, current, id } = change;
     const element = document.createElement('label');
     element.className = 'changes-grid';
@@ -83,10 +86,12 @@ export function createChanges(onReview) {
     checkbox.disabled = !result.reviewId;
     checkbox.setAttribute('aria-label', label + ' · ' + contextLabel + (duplicate ? ' · ' + action : ''));
     const detail = [contextLabel, duplicate && action, change.unlisted && 'Missing from game catalog'].filter(Boolean).join(' · ');
-    element.append(checkbox, cell(label, detail), assignments(current), assignments(saved));
+    const before = current.map(r => bindingText(r, family));
+    const after = saved.map(r => bindingText(r, family));
+    element.append(checkbox, cell(label, detail), assignments(before), assignments(after));
     const type = !saved.length ? 'remove' : !current.length ? 'add' : 'change';
     const inputs = [...current, ...saved].map(row => 'js' + row.slot + '_' + row.input);
-    const keywords = [id, label, detail, ...inputs, ...current.map(bindingText), ...saved.map(bindingText)].join(' ').toLowerCase();
+    const keywords = [id, label, detail, ...inputs, ...before, ...after].join(' ').toLowerCase();
     return { element, checkbox, type, keywords, change };
   }
   find('.dialog-head button').addEventListener('click', () => dialog.close());
@@ -126,7 +131,7 @@ export function createChanges(onReview) {
       const changes = result.differences || [];
       const counts = new Map();
       for (const { label } of changes) counts.set(label, (counts.get(label) || 0) + 1);
-      entries = changes.map(change => row(change, counts.get(change.label) > 1));
+      entries = changes.map(change => row(change, counts.get(change.label) > 1, saved.scope?.family));
       list.replaceChildren(...entries.map(entry => entry.element));
       for (const section of [find('.changes-filters'), find('.changes-columns'), list, find('.changes-footer')]) {
         section.hidden = !entries.length;

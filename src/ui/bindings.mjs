@@ -58,6 +58,16 @@ export function liveHand(product, family) {
   return !family || stickFamily(product) === family ? stickHand(product) : 'unknown';
 }
 
+// The left and right routing keys describe desk position, not device type.
+export function primaryLabel(device, family, compact = false) {
+  if (!hands.has(device)) return '';
+  if (family === 'x56') {
+    if (device === 'left') return compact ? 'Throttle' : 'Left throttle';
+    if (compact) return 'Stick';
+  }
+  return (device === 'left' ? 'Left' : 'Right') + (compact ? '' : ' stick');
+}
+
 function configuredSem(inventory, setup) {
   const controls = [...inventory];
   for (const group of ['flaps', 'gear']) {

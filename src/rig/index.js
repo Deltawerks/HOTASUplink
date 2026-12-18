@@ -462,7 +462,9 @@ export function createRig(container, { profile = defaultRig, initialPlacement = 
       }
     }
     const target = box.getCenter(new THREE.Vector3());
-    const view = scope === 'apache' ? new THREE.Vector3(0,1,.16).normalize() :
+    const preferredView = devices[scope]?.focusView;
+    const view = preferredView ? new THREE.Vector3(...preferredView).normalize() :
+      scope === 'apache' ? new THREE.Vector3(0,1,.16).normalize() :
       (scope === 'sem' || scope === 'pedals') ? new THREE.Vector3(.16,.97,1).normalize() : normalView;
     const across = new THREE.Vector3().crossVectors(camera.up, view).normalize();
     const up = new THREE.Vector3().crossVectors(view, across);

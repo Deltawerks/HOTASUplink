@@ -1,3 +1,5 @@
+import { primaryLabel } from './bindings.mjs';
+
 // Flying changes the reading order. Every action, alternate context and
 // activation gesture remains available, including identifiers missing a game label.
 function flightPriority(row) {
@@ -169,7 +171,7 @@ export function rigLabels(sheet, focus, selected, { reference = false, context =
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(control);
   }
-  const unitNames = { left: 'Left', right: 'Right', sem: 'SEM', pedals: 'Pedals', apache: 'MFD' };
+  const unitNames = { sem: 'SEM', pedals: 'Pedals', apache: 'MFD' };
   const visible = [...groups.values()].filter(controls => !compact || controls[0].device === 'pedals' ||
     controls.some(control => control.discoverable || control.rows.length || control === current));
   return visible.map(controls => {
@@ -191,7 +193,7 @@ export function rigLabels(sheet, focus, selected, { reference = false, context =
       ...(compact ? { compact: true, compactName: expandable || motion ? title : item.compactName || 'Unassigned' } : {}),
       ...(expandable ? { hatSlots, editSlots: editing } : {}),
       ...(motion ? { axisSlots, editSlots: editing } : {}),
-      deviceTitle: focus === 'all' ? unitNames[device] : '', reference,
+      deviceTitle: focus === 'all' ? primaryLabel(device, representative.family, true) || unitNames[device] : '', reference,
       referenceSide: reference && focus === 'all' ? referenceRail(device, group, placement) : undefined,
       dimmed: Boolean(editing && !reference && !compact && current && current.device === focus && !chosen) };
   });

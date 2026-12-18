@@ -149,7 +149,7 @@
 .rig-compact-directional > .rig-compact-name, .rig-compact-directional > .rig-compact-count { display: none; }
 .rig-compact-directional .rig-compact-directions { display: grid; gap: 1px; min-width: 0; text-align: left; }
 .rig-compact-direction { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.rig-compact-direction b { width: 1em; flex: none; text-align: center; color: #add9ed; font: 600 1em/1 'Segoe UI Symbol', var(--body, sans-serif); }
+.rig-compact-direction b { min-width: 1em; flex: none; text-align: center; color: #add9ed; font: 600 1em/1 'Segoe UI Symbol', var(--body, sans-serif); }
 .rig-compact-direction > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rig-compact-count { flex: none; color: #bfd0df; font: 500 var(--rig-caption-size)/1 var(--body, sans-serif); font-variant-numeric: tabular-nums; }
 .rig-compact-narrow .rig-compact-chip { max-width: min(12em, 29%); font-size: var(--type-meta, 13px); gap: 3px; padding-inline: 4px; }

@@ -1,5 +1,6 @@
 import { isApacheBox, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
 import { hasAxisTravel } from './live-input.mjs';
+import { primaryLabel } from './bindings.mjs';
 
 const names = { left: 'Left', right: 'Right', pedals: 'Pedals', apache: 'Apache MFD', sem: 'SEM' };
 const movement = [
@@ -37,7 +38,7 @@ function deviceReport({ hardware, controllerSetup, profile, sheet, compatibility
       hardware.filter(d => stick(d) && stickHand(d) === stickHand(unit)).length !== 1)) state = 'Identify host';
     const online = state === 'Connected';
     const slot = slots.length === 1 ? slots[0].slot : null;
-    const title = names[role] + (isStick(role) ? ' stick' : '');
+    const title = primaryLabel(role, family) || names[role];
     const details = online && role === 'sem' ? 'Via ' + names[stickHand(unit)].toLowerCase() + ' stick' : unit?.name;
     return { role, title, online, state, id: online ? unit.id : null, details,
       slotText: slot ? 'JS' + slot : slots.length ? 'Multiple slots' : role === 'sem' ? 'Shared slot' : 'No matched slot' };
@@ -56,7 +57,7 @@ function axisReport({ sheet, profile }) {
     for (const row of rows) {
       const item = controls.get(row);
       if (!isKnown(item) || item.kind !== 'axis') continue;
-      const route = names[item.device] + ' ' + keyName(item.reportedInput || item.key);
+      const route = (primaryLabel(item.device, item.family, true) || names[item.device]) + ' ' + keyName(item.reportedInput || item.key);
       routes.add(route);
       // A modifier or alternate activation can make sharing intentional.
       if (row.inputAttributes || row.multiTap > 1) continue;
@@ -86,9 +87,9 @@ function testSteps(devices, sheet) {
     }
     for (const item of sheet) {
       if (item.device !== role || !isKnown(item) || item.kind !== 'axis' || item.needsCapture) continue;
-      if (role !== 'pedals' && item.group !== 'motion') continue;
-      const prompt = role === 'pedals' ? item.key === 'z' ? 'Slide the rudder pedals' : 'Press the ' + item.label.toLowerCase()
-        : (motions[item.key] || 'Twist the SIDE stick').replace('SIDE', role);
+      if (!item.prompt && role !== 'pedals' && item.group !== 'motion') continue;
+      const prompt = item.prompt || (role === 'pedals' ? item.key === 'z' ? 'Slide the rudder pedals' : 'Press the ' + item.label.toLowerCase()
+        : (motions[item.key] || 'Twist the SIDE stick').replace('SIDE', role));
       steps.push({ id, role, prompt, key: item.reportedInput || item.key });
     }
   }
@@ -134,7 +135,7 @@ export function checkMovement(step, event, mapped, item, origins) {
   const role = isKnown(item) ? item.device : mapped.device;
   const match = event.id === step.id && role === step.role &&
     (step.button ? event.type === 'button' : event.type === 'axis' && step.key === mapped.raw);
-  const input = (names[role] || 'Unidentified device') + ' ' + keyName(mapped.raw);
+  const input = (primaryLabel(role, item?.family, true) || names[role] || 'Unidentified device') + ' ' + keyName(mapped.raw);
   const labels = [...new Set((item?.rows || []).map(row => (row.label || row.action).replace(/\\n/g, ' ')))];
   const detail = labels.length ? labels.join(' · ') : 'No assignment shown in this layout';
   return { match, input, detail };

@@ -130,6 +130,10 @@ internal static class VkbReaderTests
     internal static int Main()
     {
         Check(Reader.SupportsProduct(new Guid("b10a044f-0000-0000-0000-504944564944")), "T.16000M recognized by USB product");
+        Check(Reader.SupportsProduct(new Guid("22210738-0000-0000-0000-504944564944")), "X56 stick recognized");
+        Check(Reader.SupportsProduct(new Guid("a2210738-0000-0000-0000-504944564944")), "X56 throttle recognized");
+        Check(!Reader.SupportsProduct(new Guid("22150738-0000-0000-0000-504944564944")), "Other Saitek devices excluded");
+        Check(!Reader.SupportsProduct(new Guid("a221046d-0000-0000-0000-504944564944")), "X56 PID from a different vendor excluded");
         Check(!Reader.SupportsProduct(new Guid("b687044f-0000-0000-0000-504944564944")), "TWCS throttle excluded");
         Check(!Reader.SupportsProduct(new Guid("b10a046d-0000-0000-0000-504944564944")), "Same PID from a different vendor excluded");
         Check(Reader.SupportsProduct(new Guid("0126231d-0000-0000-0000-504944564944")), "VKB retained");

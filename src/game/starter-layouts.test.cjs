@@ -29,7 +29,7 @@ async function setup(t, installed = false) {
 test('bundled flight layouts identify each hand and offer editable actions without a game installation', async t => {
   const livePath = await setup(t);
   const sources = await listSources(livePath);
-  assert.deepEqual(sources.map(s => s.path), ['starter:vkb', 'starter:virpil', 'starter:t16000m-duo']);
+  assert.deepEqual(sources.map(s => s.path), ['starter:vkb', 'starter:virpil', 'starter:t16000m-duo', 'starter:x56']);
   for (const source of sources) {
     const options = { livePath, profilePath: source.path };
     const preview = await loadProfile(options);
@@ -40,7 +40,7 @@ test('bundled flight layouts identify each hand and offer editable actions witho
     assert.equal(controls.size, starterDefinitions.size);
     assert.equal(preview.bindings.length, controls.size);
     assert.deepEqual(preview.devices.map(d => d.device).sort(), ['left', 'right']);
-    assert.ok(preview.devices.every(d => stickFamily(d) === source.manufacturer.toLowerCase()));
+    assert.ok(preview.devices.every(d => stickFamily(d) === (source.family || source.manufacturer.toLowerCase())));
     const boost = preview.bindings.find(row => row.action === 'v_afterburner');
     assert.equal(boost.device, 'left');
     assert.equal(boost.input, source.path === 'starter:virpil' ? 'button4' : 'button1');
@@ -60,7 +60,7 @@ test('bundled flight layouts identify each hand and offer editable actions witho
 test('an edited named starter copy reopens with the selected hands and no unrelated inherited joystick actions', async t => {
   const livePath = await setup(t, true);
 
-  for (const family of ['vkb', 'virpil']) {
+  for (const family of ['vkb', 'virpil', 'x56']) {
     const options = { livePath, profilePath: 'starter:' + family };
     const starter = await loadProfile(options);
     assert.equal(starter.source.canSave, true);
@@ -83,11 +83,14 @@ test('untouched named starter copies apply to reordered hands while preserving k
   const livePath = await setup(t, true);
   const file = path.join(livePath, 'USER/Client/0/Profiles/default/actionmaps.xml');
   await fs.mkdir(path.dirname(file), { recursive: true });
-  for (const family of ['vkb', 'virpil']) {
-    const model = family === 'vkb' ? 'VKB Gladiator EVO' : 'VPC MT-50CM3';
+  for (const [family, left, right] of [
+    ['vkb', 'VKB Gladiator EVO L', 'VKB Gladiator EVO R'],
+    ['virpil', 'VPC MT-50CM3 L', 'VPC MT-50CM3 R'],
+    ['x56', 'Saitek Pro Flight X-56 Rhino Throttle', 'Saitek Pro Flight X-56 Rhino Stick'],
+  ]) {
     const original = `<ActionMaps><ActionProfiles profileName="Pilot">
-      <options type="joystick" instance="1" Product="${model} L"/>
-      <options type="joystick" instance="2" Product="${model} R"/>
+      <options type="joystick" instance="1" Product="${left}"/>
+      <options type="joystick" instance="2" Product="${right}"/>
       <options type="joystick" instance="3" Product="Independent throttle"/>
       <actionmap name="spaceship_movement"><action name="v_afterburner">
         <rebind input="kb1_lshift"/><rebind input="js3_button9"/>
@@ -113,6 +116,46 @@ test('untouched named starter copies apply to reordered hands while preserving k
     assert.match(await fs.readFile(file, 'utf8'), /<rebind input="kb1_lshift"\/>/);
     assert.equal((await verifyLayout(request)).status, 'match');
   }
+});
+
+test('X56 distinguishes the physical POV, four button hats, split levers and two ministicks', () => {
+  const { x56ControlsByDevice: { left, right } } = require('../rig/x56-controls.mjs');
+  for (const [device, controls, count] of [['left', left, 36], ['right', right, 14]]) {
+    assert.ok(controls.every(c => c.device === device));
+    assert.equal(new Set(controls.map(c => c.key)).size, controls.length);
+    assert.deepEqual(controls.filter(c => c.kind === 'button').map(c => c.key),
+      Array.from({ length: count }, (_, i) => 'button' + (i + 1)));
+    assert.deepEqual(controls.filter(c => c.kind === 'hat').length, device === 'left' ? 0 : 8);
+    assert.deepEqual(controls.filter(c => c.group === 'ministick').map(c => c.key),
+      [device === 'left' ? 'button32' : 'button4', 'rotx', 'roty']);
+  }
+  assert.deepEqual(Object.fromEntries(left.filter(c => c.kind === 'axis').map(c => [c.key, c.group])), {
+    x: 'left-lever', y: 'right-lever', z: 'rty1', rotz: 'rty2', slider1: 'rty3', slider2: 'rty4',
+    rotx: 'ministick', roty: 'ministick',
+  });
+  for (const [group, controls, start] of [['h1', right, 7], ['h2', right, 11], ['h3', left, 20], ['h4', left, 24]]) {
+    assert.deepEqual(controls.filter(c => c.group === group).map(c => [c.key, c.direction]),
+      ['up', 'right', 'down', 'left'].map((direction, i) => ['button' + (start + i), direction]));
+  }
+  assert.deepEqual(left.filter(c => c.group === 'mode').map(c => c.position), ['M1', 'M2', 'S1']);
+});
+
+test('X56 starter routes every binding to a physical input and uses the throttle ministick for strafing', async t => {
+  const { x56ControlsByDevice } = require('../rig/x56-controls.mjs');
+  const { buildSheet } = require('../ui/bindings.mjs');
+  const profile = await loadProfile({ livePath: await setup(t), profilePath: 'starter:x56' });
+  const sheet = buildSheet(profile, x56ControlsByDevice, {}, 'x56');
+  assert.equal(sheet.length, 71);
+  assert.ok(sheet.every(item => item.group !== 'unmapped'));
+  assert.equal(sheet.filter(item => item.rows.length).length, 34);
+  const mapped = new Map(sheet.flatMap(item => item.rows.map(row => [row.action, item.id])));
+  assert.equal(mapped.get('v_strafe_longitudinal'), 'left:y');
+  assert.equal(mapped.get('v_strafe_lateral'), 'left:rotx');
+  assert.equal(mapped.get('v_strafe_vertical'), 'left:roty');
+  assert.equal(mapped.get('v_yaw'), 'right:x');
+  assert.equal(mapped.get('v_pitch'), 'right:y');
+  assert.equal(mapped.get('v_roll'), 'right:rotz');
+  assert.equal(mapped.get('v_atc_request'), 'left:button8');
 });
 
 test('pedal starter includes rudder and only identified toe axes, isolated from the two-stick starter', async t => {

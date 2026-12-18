@@ -1,6 +1,7 @@
 import { normalizeActivationMode } from './binding-gesture.mjs';
+import { primaryLabel } from './bindings.mjs';
 
-const unitName = { left: 'Left stick', right: 'Right stick', sem: 'GNX SEM', apache: 'Apache Button Box', pedals: 'Rudder pedals', unknown: 'Saved input' };
+const unitName = { sem: 'GNX SEM', apache: 'Apache Button Box', pedals: 'Rudder pedals', unknown: 'Saved input' };
 const keyFor = (action) => JSON.stringify([action.context, action.action]);
 const titleFor = (action) => (action.label || action.action).replace(/\\n/g, ' ');
 const contextFor = (action) => action.contextLabel || action.context || 'Other actions';
@@ -297,7 +298,7 @@ export function createEditor({ onToggle, onAssign, onRemove, onSave, onListLayou
     const initialActionStep = state.flow === 'action' && !state.pickedAction;
     targetPane.hidden = initialActionStep;
     targetPane.classList.toggle('awaiting-control', Boolean(state.waitingForTarget));
-    physical.textContent = control ? (unitName[control.device] || 'Joystick') + ' · ' + control.label : 'Choose a physical control';
+    physical.textContent = control ? (primaryLabel(control.device, control.family) || unitName[control.device] || 'Joystick') + ' · ' + control.label : 'Choose a physical control';
     destination.textContent = control ? (state.route?.ok ? routeText(state.route) : state.route?.reason || 'Choose the destination joystick slot.')
       : 'Press a button, move a hat, or select a control on the model or binding sheet.';
     chooseDestination.hidden = !(state.flow === 'action' && control);

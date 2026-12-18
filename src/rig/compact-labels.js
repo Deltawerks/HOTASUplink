@@ -172,6 +172,10 @@ export function createCompactLabels(host, edit, devices) {
       row.item = item;
       const text = shortName(item);
       const actions = item.groupEntries.reduce((n, entry) => n + (entry.actions?.length || 0), 0);
+      // On a dense switch panel keep empty groups clickable as a single
+      // label until the pilot zooms in, selects the control or starts editing.
+      row.closeOnly = item.group === 'pov' || item.hatSlots?.length >= 8 ||
+        (devices[item.device]?.compactUnassigned && !actions && !item.active && !item.editSlots);
       const extra = item.calloutNote || (!row.summary && actions > 1 ? '+' + (actions - 1) : '');
       if (row.text.textContent !== text || row.count.textContent !== extra) {
         row.text.textContent = text; row.count.textContent = extra; row.count.hidden = !extra;
@@ -315,7 +319,7 @@ export function createCompactLabels(host, edit, devices) {
       }
       row.depth = point.z; row.unit = target.parent; row.marker = target;
       if (row.summary) {
-        const detailed = Boolean(row.item.axisSlots) || (row.item.group === 'pov' ? closeHatDirections : showHatDirections);
+        const detailed = Boolean(row.item.axisSlots) || (row.closeOnly ? closeHatDirections : showHatDirections);
         if (row.showDirections !== detailed) {
           // Each size has its own pin. Give enlarged neighbors room once,
           // and restore the exact overview placement when they fold.

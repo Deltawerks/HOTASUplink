@@ -23,6 +23,8 @@ output/
 !/assets/rig/virpil-r1-falcon-pedals.glb
 !/assets/rig/t16000m-fcs-left.glb
 !/assets/rig/t16000m-fcs-right.glb
+!/assets/rig/x56-stick.glb
+!/assets/rig/x56-throttle.glb
 
 # The game supplies its own data and profiles at runtime.
 *.p4k

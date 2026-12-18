@@ -17,4 +17,6 @@ The Thrustmaster T.16000M FCS Duo uses an owner-supplied right-hand reconstructi
 
 The optional Apache Button Box uses an owner-supplied reconstruction, optimized for this app.
 
-The source and Windows packages include the finished models used for the VKB Gladiator EVO, Omni-Throttle, GNX SEM, VIRPIL Constellation ALPHA pair, R1-FALCON pedals, Thrustmaster T.16000M FCS Duo and Apache Button Box. The source stores these files in `assets/rig/`. In the Windows ZIP they are in `resources/app/assets/rig/`.
+The X56 Rhino stick and split throttle use separate reconstructions from an owner's photographs. DeltaWerks removed the desk mounts and prepared both models for the viewer. Logitech and Saitek product names identify compatible hardware.
+
+The source and Windows packages include the finished controller models. The source stores these files in `assets/rig/`. In the Windows ZIP they are in `resources/app/assets/rig/`.

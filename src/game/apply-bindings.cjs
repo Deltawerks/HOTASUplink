@@ -64,7 +64,7 @@ function indexProfile(profile) {
 
 function routesFor(source, active, scope, presetProfile) {
   if (scope != null && (!isStickFamily(scope.family) || typeof scope.pedals !== 'boolean' ||
-      (scope.pedals && scope.family === 'thrustmaster') ||
+      (scope.pedals && (scope.family === 'thrustmaster' || scope.family === 'x56')) ||
       (scope.apache !== undefined && (typeof scope.apache !== 'boolean' || (scope.apache && scope.family !== 'thrustmaster'))))) {
     throw new Error('Choose a supported controller setup before applying or checking a layout.');
   }
@@ -84,10 +84,13 @@ function routesFor(source, active, scope, presetProfile) {
     } else if (!hand(saved.device) || (scope && family !== scope.family)) continue;
     const sameRole = entry => entry.device === saved.device && (box || pedals || stickFamily(entry) === family);
     const candidates = [...active.values()].filter(sameRole);
-    const exact = saved.product && candidates.filter(actual => productId(saved.product) === productId(actual.product));
+    // X56 product names vary with the driver. A spelling match cannot
+    // distinguish two X56 throttles or two X56 sticks in the same layout.
+    const exact = family !== 'x56' && saved.product && candidates.filter(actual => productId(saved.product) === productId(actual.product));
     const matches = exact?.length ? exact : (family || pedals || box) ? candidates : [];
     if (matches.length !== 1 || (!exact?.length && [...source.values()].filter(sameRole).length !== 1) || targetSlots.has(matches[0].slot)) {
-      const name = box ? 'Apache Button Box (MFD)' : pedals ? 'R1-FALCON pedals' : saved.device + ' stick';
+      const name = box ? 'Apache Button Box (MFD)' : pedals ? 'R1-FALCON pedals' :
+        family === 'x56' && saved.device === 'left' ? 'X56 throttle' : saved.device + ' stick';
       if (family === 'thrustmaster' && [...active.values()].some(d => stickFamily(d) === family && !hand(d.device))) {
         throw new Error('Could not uniquely match the ' + name + '. Choose its active game slot in Settings → Identify sticks.');
       }

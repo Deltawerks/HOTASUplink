@@ -7,7 +7,25 @@ export function isApacheBox(device) {
 }
 
 export function isStickFamily(family) {
-  return ['vkb', 'virpil', 'thrustmaster'].includes(family);
+  return ['vkb', 'virpil', 'thrustmaster', 'x56'].includes(family);
+}
+
+// Both the Saitek Rhino and Logitech X56 report two distinct USB products.
+// DirectInput encodes the PID before the VID in Star Citizen's Product GUID.
+// Older exports can have a product name alone. A bare "X56" has no known side.
+export function x56Role(device) {
+  const product = typeof device === 'string' ? device : device?.product || device?.name || '';
+  const guid = product.match(/\{([\da-f]{4})([\da-f]{4})-/i);
+  const vid = (device?.vid || guid?.[2] || '').toLowerCase();
+  const pid = (device?.pid || guid?.[1] || '').toLowerCase();
+  if (vid && vid !== '0738') return null;
+  const name = product.split('{')[0].replace(/[\s.-]/g, '').toLowerCase();
+  const match = /^(?:logitechg?|madcatz|saitek)?(?:proflight)?x56(?:rhino)?(?:hotas)?(stick|joystick|throttle)(?:\(hid\))?$/.exec(name);
+  const role = match ? match[1] === 'throttle' ? 'left' : 'right' : null;
+  if (!pid) return role;
+  if (vid !== '0738' || /x5[25]/.test(name)) return null;
+  const byProduct = pid === '2221' ? 'right' : pid === 'a221' ? 'left' : null;
+  return role && role !== byProduct ? null : byProduct;
 }
 
 export function isT16000m(device) {
@@ -39,6 +57,7 @@ export function stickFamily(device) {
   const name = product.split('{')[0];
   const vid = (typeof device === 'object' && device?.vid || product.match(/\{[\da-f]{4}([\da-f]{4})-/i)?.[1] || '').toLowerCase();
   if (isApacheBox(device)) return null;
+  if (vid === '0738' || (!vid && /\bx[- ]?56\b/i.test(name))) return x56Role(device) ? 'x56' : null;
   if (isT16000m(device)) return 'thrustmaster';
   if (isFalconPedals(device) || /\b(?:pedals?|rudder)\b/i.test(name)) return null;
   if (vid === '231d' || (!vid && /vkb/i.test(name))) return 'vkb';
@@ -52,7 +71,9 @@ export function stickFamily(device) {
 }
 
 export function stickHand(device) {
-  if (!stickFamily(device)) return 'unknown';
+  const family = stickFamily(device);
+  if (!family) return 'unknown';
+  if (family === 'x56') return x56Role(device) || 'unknown';
   if ((device?.confirmedHand === 'left' || device?.confirmedHand === 'right') && isT16000m(device)) return device.confirmedHand;
   const name = (typeof device === 'string' ? device : device?.product || device?.name || '').split('{')[0];
   const left = /\b(?:l|lh|left)\b/i.test(name);

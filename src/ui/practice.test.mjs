@@ -17,7 +17,7 @@ test('both practice drills use all eight actual starter assignments on each rig'
     const profile = await loadProfile({ livePath: path.resolve('test/fixtures/no-game-here'), profilePath: rig.starterLayout });
     const before = JSON.stringify(profile);
     const catalog = practiceCatalog(buildSheet(profile, rig.controlsByDevice, { placement: 'off' }, rig.family));
-    const buttonNo = { vkb: 5, virpil: 13, thrustmaster: 4 }[rig.family];
+    const buttonNo = { vkb: 5, virpil: 13, thrustmaster: 4, x56: 8 }[rig.family];
     assert.ok(catalog.get(atc).answers.has('left:button' + buttonNo));
     for (const deck of ['landing', 'contact']) {
       const { cards, unavailable } = practiceRound(catalog, deck);

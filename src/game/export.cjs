@@ -52,7 +52,7 @@ function physicalHintComment(context, action, attrs, device, key) {
 }
 
 function readHostHint(node, slot) {
-  const marker = /<!-- (?:HOTAS UPLINK|VKBTOOL) HOST v1 (\d+) (left|right)(?: ([a-z]+))? -->/.exec(node.provenanceComment ?? bodyOf(node));
+  const marker = /<!-- (?:HOTAS UPLINK|VKBTOOL) HOST v1 (\d+) (left|right)(?: ([a-z0-9]+))? -->/.exec(node.provenanceComment ?? bodyOf(node));
   if (!marker || Number(marker[1]) !== slot || (marker[3] && !isStickFamily(marker[3]))) return null;
   return { device: marker[2], family: marker[3] };
 }

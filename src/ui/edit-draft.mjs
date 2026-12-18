@@ -1,6 +1,6 @@
 import { normalizeActivationMode } from './binding-gesture.mjs';
 import { falconPedalName, isApacheBox, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
-import { isPedalToeAxis } from './bindings.mjs';
+import { isPedalToeAxis, primaryLabel } from './bindings.mjs';
 
 const hands = new Set(['left', 'right']);
 const validSlot = value => Number.isInteger(value) && value >= 1 && value <= 8;
@@ -20,7 +20,7 @@ function slotOptions(profile) {
   return Array.from({ length: 8 }, (_, i) => {
     const slot = i + 1;
     const saved = profile?.devices?.find(d => d.slot === slot);
-    const hint = saved?.product || (hands.has(saved?.device) ? saved.device + ' stick' : '');
+    const hint = saved?.product || primaryLabel(saved?.device, saved?.family).toLowerCase();
     return { slot, label: 'Joystick ' + slot + (hint ? ' · ' + hint : '') };
   });
 }
@@ -97,7 +97,7 @@ export function resolveTarget({ control, profile, hardware = [], slots = {}, cap
     if (hands.has(host)) reported = currentSem.find(d => stickHand(d) === host);
   } else {
     if (armed && (armed.host !== host || input !== controlInput(control.key))) {
-      return fail('The captured input differs from this stick control. Select its reported control or capture again.', { needsCapture: true });
+      return fail('The captured input differs from this control. Select its reported control or capture again.', { needsCapture: true });
     }
     const matching = matchingHardware.filter(d => stickHand(d) === host);
     if (matching.length === 1) reported = matching[0];
@@ -120,18 +120,19 @@ export function resolveTarget({ control, profile, hardware = [], slots = {}, cap
     if (hasChoice) return fail('Choose a supported game joystick slot from 1 through 8.', { needsSlot: true });
     const reason = host === 'sem'
       ? 'The SEM host is unconfirmed. Choose its game joystick slot or capture a control on the module.'
-      : 'Choose the game joystick slot for the ' + host + ' stick. ' + (candidates.length > 1 ? 'Multiple saved slots match.' : 'The layout has no unique slot for this stick.');
+      : 'Choose the game joystick slot for the ' + primaryLabel(host, family).toLowerCase() + '. ' +
+        (candidates.length > 1 ? 'Multiple saved slots match.' : 'The layout has no unique slot for this device.');
     return fail(reason, { needsSlot: true, needsCapture: Boolean(control.needsCapture || host === 'sem') });
   }
   result.slot = slot;
   if (Number(slots.apache) === slot) return fail('This slot belongs to MFD. Choose a separate stick slot.', { needsSlot: true });
   if (Number(slots.pedals) === slot) return fail('This slot is assigned to the pedals. Choose a separate slot for the stick.', { needsSlot: true });
   if (hands.has(host) && Number(slots[host === 'left' ? 'right' : 'left']) === slot) {
-    return fail('The two sticks need different game joystick slots.', { needsSlot: true });
+    return fail('The two controllers need different game joystick slots.', { needsSlot: true });
   }
   const recorded = saved.find(d => d.slot === slot);
   if (recorded && (recorded.product || hands.has(recorded.device)) && stickFamily(recorded) !== family) {
-    return fail('Joystick ' + slot + ' belongs to a different controller. Choose a slot for this stick.', { needsSlot: true });
+    return fail('Joystick ' + slot + ' belongs to a different controller. Choose a separate slot.', { needsSlot: true });
   }
   if (host === 'sem') {
     const confirmedHands = [...hands].filter(hand => Number(slots[hand]) === slot);
@@ -141,7 +142,8 @@ export function resolveTarget({ control, profile, hardware = [], slots = {}, cap
   result.host = host;
   const savedHost = hands.has(recorded?.device) ? recorded.device : stickHand(recorded);
   if (hands.has(host) && hands.has(savedHost) && savedHost !== host) {
-    return fail('Joystick ' + slot + ' belongs to the ' + savedHost + ' stick in this layout. Choose the game slot for the ' + host + ' stick.', { needsSlot: true });
+    return fail('Joystick ' + slot + ' belongs to the ' + primaryLabel(savedHost, family).toLowerCase() +
+      ' in this layout. Choose the game slot for the ' + primaryLabel(host, family).toLowerCase() + '.', { needsSlot: true });
   }
   if (device === 'sem' && !armed) {
     const identified = new Set((profile?.bindings || []).filter(row => row.slot === slot && row.physicalDevice === 'sem' &&
@@ -156,7 +158,11 @@ export function resolveTarget({ control, profile, hardware = [], slots = {}, cap
     if (priorSem.length === 1 && priorSem[0].device !== host) evidence.push('The saved SEM was on the ' + priorSem[0].device + ' stick.');
   }
   evidence.push((hasChoice ? 'Selected' : 'Saved') + ' game slot · js' + slot + '_' + input + '.');
-  const product = recorded?.product || reported?.name || '';
+  // Windows may identify a throttle by USB ID alone. Exporting only a
+  // generic display name would lose its role when the layout is reopened.
+  const reportedName = reported?.name || '';
+  const identifiable = family !== 'x56' || (stickFamily(reportedName) === family && stickHand(reportedName) === host);
+  const product = recorded?.product || (identifiable ? reportedName : '');
   return { ...result, ok: true, host, slot, input, assignedRows: control.rows || [], reason: evidence.join(' '),
     deviceRecord: hands.has(host) ? { slot, device: host, product, ...(!product && family !== 'vkb' ? { family } : {}) } : null };
 }

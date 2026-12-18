@@ -730,7 +730,7 @@ async function automaticLayout() {
     needsFolder = Boolean(active.source.missing);
     reason = active.source.missing === 'game-data' ? 'Choose your LIVE folder to see your game bindings.' :
       active.source.missing ? 'No active game profile was found in this installation.' :
-        'Your active profile has no mapped controls on these sticks.';
+        'Your active profile has no mapped controls on these devices.';
   } catch (error) {
     reason = 'Could not read your active profile. ' + error.message;
     needsFolder = true;

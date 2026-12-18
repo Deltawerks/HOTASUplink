@@ -10,6 +10,9 @@ const gameArchive = require('./archive.cjs');
 const { loadProfile, listSources, saveLayout, namedLayoutRevision, listActions, verifyLayout, applyNextLaunch } = require('./profile.cjs');
 const { getActiveFileState, restoreActiveFile } = require('./active-files.cjs');
 const { readXml } = require('./xml.cjs');
+const { stickFamily, stickHand } = require('../rig/device-identity.mjs');
+const { physicalInput } = require('../ui/bindings.mjs');
+const { resolveTarget, previewEdit, draftDevices, saveEdits } = require('../ui/edit-draft.mjs');
 
 async function fixture(t) {
   const livePath = await fs.mkdtemp(path.join(os.tmpdir(), 'hotas-uplink-test-'));
@@ -133,7 +136,7 @@ test('no active layout starts blank and an export supplies its own device identi
   </ActionMaps>`;
   const filename = await put('user/client/0/Controls/Mappings/layout_old_exported.xml', exportXml);
   const entries = await listSources(livePath);
-  assert.deepEqual(entries.map(e => e.path), [filename, 'starter:vkb', 'starter:virpil', 'starter:t16000m-duo']);
+  assert.deepEqual(entries.map(e => e.path), [filename, 'starter:vkb', 'starter:virpil', 'starter:t16000m-duo', 'starter:x56']);
   const snapshot = await loadProfile({ livePath, profilePath: filename });
   assert.equal(snapshot.source.kind, 'export');
   assert.equal(snapshot.source.missing, undefined);
@@ -608,6 +611,90 @@ test('offline VIRPIL edits retain their family on save, reopen, copy and next-la
     expectedActiveRevision:previous.source.revision }, async () => {});
   const text = await fs.readFile(active, 'utf8');
   for (const key of ['js1_button4', 'js2_button7', 'js3_button4']) assert.ok(text.includes(key));
+});
+
+const x56Stick = 'Saitek Pro Flight X-56 Rhino Stick {22210738-0000-0000-0000-504944564944}';
+const x56Throttle = 'Saitek Pro Flight X-56 Rhino Throttle {A2210738-0000-0000-0000-504944564944}';
+
+test('X56 product IDs and unambiguous names distinguish the throttle from the stick regardless of order', () => {
+  const devices = [{ id: 't', name: 'Controller', vid: '0738', pid: 'A221' },
+    { id: 's', name: 'Controller', vid: '0738', pid: '2221' }];
+  for (const [side, products] of [
+    ['left', [x56Throttle, devices[0], 'X-56 Rhino Throttle (HID)', 'Logitech G X56 H.O.T.A.S. Throttle']],
+    ['right', [x56Stick, devices[1], 'X-56 Rhino Stick (HID)', 'Logitech X56 HOTAS Stick']]
+  ]) {
+    for (const product of products) {
+      assert.equal(stickFamily(product), 'x56');
+      assert.equal(stickHand(product), side);
+    }
+  }
+  for (const product of ['Saitek X-55 Rhino Stick', 'X52 Throttle', 'X56', 'X56 Stick Throttle', 'vJoy X56 Stick',
+    { name: 'X56 Stick', vid: '0738', pid: '2215' }, { name: 'X56 Throttle', vid: '046d', pid: 'a221' },
+    x56Stick.replace('2221', 'A221')]) {
+    assert.equal(stickFamily(product), null);
+    assert.equal(stickHand(product), 'unknown');
+  }
+  const input = { id: 't', type: 'axis', axis: 'X' };
+  assert.equal(physicalInput(input, devices, {}, 'x56').host, 'left');
+  assert.equal(physicalInput({ ...input, id: 's' }, devices, {}, 'x56').host, 'right');
+  assert.equal(physicalInput(input, devices, {}, 'virpil').host, 'unknown');
+  assert.equal(physicalInput(input, [...devices, { ...devices[0], id: 'extra' }], {}, 'x56').host, 'unknown');
+});
+
+test('X56 edits and selective apply preserve unrelated controls across reordered slots and driver aliases', async t => {
+  const { livePath, put } = await fixture(t);
+  const pathToActive = 'user/client/0/Profiles/default/actionmaps.xml';
+  const xml = '<ActionMaps><options type="joystick" instance="1" Product="' + x56Throttle + '"/>' +
+    '<options type="joystick" instance="2" Product="' + x56Stick + '"/>' +
+    '<actionmap name="flight"><action name="pitch"><rebind input="js2_y"/></action>' +
+    '<action name="landing"><rebind input="js1_button4"/></action></actionmap></ActionMaps>';
+  await put(pathToActive, xml);
+  const profile = await loadProfile({ livePath });
+  assert.deepEqual(profile.devices.map(d => d.device), ['left', 'right']);
+  const control = { device: 'left', key: 'button12', family: 'x56', rows: [] };
+  const target = resolveTarget({ profile, control });
+  assert.equal(target.slot, 1);
+  assert.equal(resolveTarget({ profile, control, slots: { left: 2 } }).ok, false);
+  const { edits } = previewEdit({ profile, target, action: { context: 'flight', action: 'landing' } });
+  const saved = await saveLayout({ livePath, name: 'Rhino', devices: draftDevices(profile, edits), edits: saveEdits(edits) });
+  const before = '<ActionMaps><options type="joystick" instance="1" Product="Logitech X56 HOTAS Stick"/>' +
+    '<options type="joystick" instance="3" Product="X56 H.O.T.A.S. Throttle"/>' +
+    '<options type="joystick" instance="2" Product="T.16000M"/>' +
+    '<actionmap name="flight"><action name="pitch"><rebind input="js1_x"/></action>' +
+    '<action name="landing"><rebind input="js3_button9"/><addbind input="js2_button5"/>' +
+    '<rebind input="kb1_l"/></action></actionmap></ActionMaps>';
+  const file = await put(pathToActive, before);
+  const options = { livePath, profilePath: saved.path, scope: { family: 'x56', pedals: false },
+    expectedRevision: (await loadProfile({ livePath, profilePath: saved.path })).source.revision };
+  const review = await verifyLayout(options);
+  assert.ok(review.reviewId, review.selectionIssue || review.message);
+  const landing = review.differences.find(d => d.id === 'flight/landing');
+  assert.deepEqual(landing.saved.map(d => [d.slot, d.targetSlot, d.input]), [[1, 3, 'button12']]);
+  const result = await applyNextLaunch({ ...options, expectedActiveRevision: review.activeRevision,
+    selection: { reviewId: review.reviewId, actionIds: [landing.id] } }, async () => {});
+  assert.equal(await fs.readFile(result.backup.path, 'utf8'), before);
+  const applied = await fs.readFile(file, 'utf8');
+  for (const input of ['js1_x', 'js2_button5', 'js3_button12', 'kb1_l']) assert.ok(applied.includes(input));
+  assert.equal(applied.includes('js3_button9'), false);
+  // Inherited JS1 defaults also differ across this reorder. Only Landing changed.
+  assert.deepEqual((await verifyLayout(options)).differences.map(d => d.id),
+    review.differences.map(d => d.id).filter(id => id !== landing.id));
+
+  await put(pathToActive, before.replace('<ActionMaps>', '<ActionMaps><options type="joystick" instance="4" Product="' + x56Throttle + '"/>'));
+  const duplicate = await loadProfile({ livePath });
+  await assert.rejects(applyNextLaunch({ ...options, expectedActiveRevision: duplicate.source.revision },
+    async () => {}), /uniquely match the X56 throttle/);
+});
+
+test('anonymous X56 exports retain their family through save, copy and reopen', async t => {
+  const { livePath } = await fixture(t);
+  const devices = [{ slot: 1, device: 'right', family: 'x56', product: '' },
+    { slot: 2, device: 'left', family: 'x56', product: '' }];
+  const file = await saveLayout({ livePath, blank: true, name: 'Travel', devices,
+    edits: [{ context: 'flight', action: 'landing', slot: 2, device: 'left', input: 'button10' }] });
+  const copy = await saveLayout({ livePath, profilePath: file.path, name: 'Copy' });
+  assert.equal((await fs.readFile(copy.path, 'utf8')).match(/HOST v1/g).length, 2);
+  assert.deepEqual((await loadProfile({ livePath, profilePath: copy.path })).devices, devices);
 });
 
 test('a saved T.16000M hand survives offline and a matching product, and ignores stale family tags', async t => {

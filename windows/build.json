@@ -1,6 +1,6 @@
 {
-  "version": "0.7.0",
+  "version": "0.8.0",
   "parts": 6,
-  "archiveSha256": "bde0997bd2f4488d40b0f011e44a14ecc2bc69b4973a5d4ba95b813a0c205822",
-  "launcherSha256": "d52a1a943b12619e4cda183ef59fe3608213dbfaa62015b5ac21dc67a0e2a3c3"
+  "archiveSha256": "7909c691cfd2aa89ad1f981dfbdd22e4aaf3834f5890375f0ba14b6f2743afb8",
+  "launcherSha256": "2ad5570f1c43085fe824ef111be58613a145160c0e7fd1cc93ee59a3ad4327e9"
 }
