@@ -1,6 +1,6 @@
 import { isApacheBox, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
 import { hasAxisTravel } from './live-input.mjs';
-import { primaryLabel } from './bindings.mjs';
+import { primaryLabel, solRHandHint } from './bindings.mjs';
 
 const names = { left: 'Left', right: 'Right', pedals: 'Pedals', apache: 'Apache MFD', sem: 'SEM' };
 const movement = [
@@ -108,9 +108,9 @@ export function preflightReport(context) {
   const notes = [];
   if (compatibilityMode) notes.push('Compatibility mode disables live input. Start HOTAS Uplink normally to test hardware.');
   else if (devices.some(d => d.state.startsWith('Identify') || d.state === 'Multiple matches')) {
-    notes.push(controllerSetup.family === 'thrustmaster'
-      ? 'Use Settings → Thrustmaster sticks to identify both hands.'
-      : 'Check device names and input in Input monitor. Each hand needs a unique match.');
+    if (controllerSetup.family === 'thrustmaster') notes.push('Use Settings → Thrustmaster sticks to identify both hands.');
+    else if (controllerSetup.family === 'sol-r') notes.push(solRHandHint);
+    else notes.push('Check device names and input in Input monitor. Each hand needs a unique match.');
   }
   if (unavailable) notes.push(sourceError || 'Choose a layout or locate the LIVE folder.');
   else if (kind !== 'active' || editing) notes.push('Use Load game bindings → Active game profile to check your saved game controls.');

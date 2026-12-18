@@ -58,6 +58,18 @@ export function liveHand(product, family) {
   return !family || stickFamily(product) === family ? stickHand(product) : 'unknown';
 }
 
+function uniqueHand(source, family, devices) {
+  const side = liveHand(source, family);
+  return side !== 'unknown' && devices.some(d => d.id !== source.id && liveHand(d, family) === side)
+    ? 'unknown' : side;
+}
+
+export function ambiguousSolR(device, devices) {
+  return stickFamily(device) === 'sol-r' && uniqueHand(device, 'sol-r', devices) === 'unknown';
+}
+
+export const solRHandHint = 'Check the switch under each Sol-R base. Set the left stick to LEFT HANDED and the right stick to RIGHT HANDED.';
+
 // The left and right routing keys describe desk position, not device type.
 export function primaryLabel(device, family, compact = false) {
   if (!hands.has(device)) return '';
@@ -181,8 +193,7 @@ export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb'
 export function physicalInput(event, devices, controlsByDevice, family = 'vkb') {
   if (!event) return null;
   const source = devices?.find(d => d.id === event.id);
-  const side = liveHand(source, family);
-  let host = side !== 'unknown' && devices.some(d => d.id !== source.id && liveHand(d, family) === side) ? 'unknown' : side;
+  let host = uniqueHand(source, family, devices);
   if (family === 'virpil' && controlsByDevice.pedals && isFalconPedals(source) &&
       !devices.some(d => d.id !== source.id && isFalconPedals(d))) host = 'pedals';
   if (family === 'thrustmaster' && controlsByDevice.apache && isApacheBox(source) &&

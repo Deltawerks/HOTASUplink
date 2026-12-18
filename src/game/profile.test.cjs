@@ -136,7 +136,7 @@ test('no active layout starts blank and an export supplies its own device identi
   </ActionMaps>`;
   const filename = await put('user/client/0/Controls/Mappings/layout_old_exported.xml', exportXml);
   const entries = await listSources(livePath);
-  assert.deepEqual(entries.map(e => e.path), [filename, 'starter:vkb', 'starter:virpil', 'starter:t16000m-duo', 'starter:x56']);
+  assert.deepEqual(entries.map(e => e.path), [filename, 'starter:vkb', 'starter:virpil', 'starter:t16000m-duo', 'starter:x56', 'starter:sol-r']);
   const snapshot = await loadProfile({ livePath, profilePath: filename });
   assert.equal(snapshot.source.kind, 'export');
   assert.equal(snapshot.source.missing, undefined);
@@ -693,6 +693,85 @@ test('anonymous X56 exports retain their family through save, copy and reopen', 
   const file = await saveLayout({ livePath, blank: true, name: 'Travel', devices,
     edits: [{ context: 'flight', action: 'landing', slot: 2, device: 'left', input: 'button10' }] });
   const copy = await saveLayout({ livePath, profilePath: file.path, name: 'Copy' });
+  assert.equal((await fs.readFile(copy.path, 'utf8')).match(/HOST v1/g).length, 2);
+  assert.deepEqual((await loadProfile({ livePath, profilePath: copy.path })).devices, devices);
+});
+
+const solLeft = 'Sol-R [L] Flightstick {042A044F-0000-0000-0000-504944564944}';
+const solRight = 'Sol-R [R] Flightstick {0422044F-0000-0000-0000-504944564944}';
+
+test('Sol-R uses the handedness switch, never the R in Sol-R or joystick order', () => {
+  const devices = [{ id: 'a', name: 'Controller', vid: '044F', pid: '042A' },
+    { id: 'b', name: 'Controller', vid: '044F', pid: '0422' }];
+  for (const [hand, products] of [
+    ['left', [devices[0], solLeft, 'Sol-R [L] Flightstick', 'Thrustmaster Sol-R [L] Flightstick']],
+    ['right', [devices[1], solRight, 'Sol-R [R] Flightstick', 'Thrustmaster Sol-R [R] Flightstick']]
+  ]) {
+    for (const product of products) {
+      assert.equal(stickFamily(product), 'sol-r');
+      assert.equal(stickHand(product), hand);
+    }
+  }
+  for (const product of ['Sol-R', 'Sol-R Flightstick', 'Thrustmaster SOL-R 1 Flightstick']) {
+    assert.equal(stickFamily(product), 'sol-r');
+    assert.equal(stickHand(product), 'unknown');
+  }
+  for (const product of ['Sol-R [R] Viper', 'Sol-R 6 Throttle', 'Sol-R [L] [R] Flightstick',
+    solLeft.replace('042A', '0422'), solRight.replace('0422', '0420'), { ...devices[0], vid: '046D' }]) {
+    assert.equal(stickFamily(product), null);
+    assert.equal(stickHand(product), 'unknown');
+  }
+  const event = { id: 'a', type: 'button', button: 44, pressed: true };
+  assert.equal(physicalInput(event, devices, {}, 'sol-r').host, 'left');
+  assert.equal(physicalInput(event, devices, {}, 'thrustmaster').host, 'unknown');
+  assert.equal(physicalInput(event, [...devices, { ...devices[0], id: 'c' }], {}, 'sol-r').host, 'unknown');
+});
+
+test('Sol-R edits follow each hand after a reorder and leave other Thrustmaster hardware untouched', async t => {
+  const { livePath, put } = await fixture(t);
+  const pathToActive = 'user/client/0/Profiles/default/actionmaps.xml';
+  const option = (slot, product) => '<options type="joystick" instance="' + slot + '" Product="' + product + '"/>';
+  await put(pathToActive, '<ActionMaps>' + option(4, solLeft) + option(2, solRight) +
+    '<actionmap name="flight"><action name="pitch"><rebind input="js2_y"/></action>' +
+    '<action name="landing"><rebind input="js4_button10"/></action></actionmap></ActionMaps>');
+  const profile = await loadProfile({ livePath });
+  assert.deepEqual(profile.devices.slice(0, 2).map(d => [d.slot, d.device]), [[4, 'left'], [2, 'right']]);
+  const control = { device: 'left', key: 'button39', family: 'sol-r', rows: [] };
+  const target = resolveTarget({ profile, control });
+  assert.equal(target.slot, 4);
+  assert.equal(resolveTarget({ profile, control, slots: { left: 2 } }).ok, false);
+  const { edits } = previewEdit({ profile, target, action: { context: 'flight', action: 'landing' } });
+  const saved = await saveLayout({ livePath, name: 'Sol', devices: draftDevices(profile, edits), edits: saveEdits(edits) });
+  const before = '<ActionMaps>' + option(3, 'Thrustmaster Sol-R [R] Flightstick') + option(5, 'Sol-R [L] Flightstick') +
+    option(2, 'T.16000M') + '<actionmap name="flight"><action name="pitch"><rebind input="js3_y"/></action>' +
+    '<action name="landing"><rebind input="js5_button9"/><addbind input="js2_button5"/>' +
+    '<rebind input="kb1_l"/></action></actionmap></ActionMaps>';
+  const active = await put(pathToActive, before);
+  const options = { livePath, profilePath: saved.path, scope: { family: 'sol-r', pedals: false },
+    expectedRevision: (await loadProfile({ livePath, profilePath: saved.path })).source.revision };
+  const review = await verifyLayout(options);
+  assert.ok(review.reviewId, review.selectionIssue || review.message);
+  assert.deepEqual(review.differences.map(d => d.id), ['flight/landing']);
+  assert.deepEqual(review.differences[0].saved.map(d => [d.slot, d.targetSlot, d.input]), [[4, 5, 'button39']]);
+  await applyNextLaunch({ ...options, expectedActiveRevision: review.activeRevision,
+    selection: { reviewId: review.reviewId, actionIds: ['flight/landing'] } }, async () => {});
+  const applied = await fs.readFile(active, 'utf8');
+  for (const input of ['js3_y', 'js2_button5', 'js5_button39', 'kb1_l']) assert.ok(applied.includes(input));
+  assert.equal((await verifyLayout(options)).status, 'match');
+  const duplicate = before.replace('<ActionMaps>', '<ActionMaps>' + option(6, solLeft));
+  await put(pathToActive, duplicate);
+  await assert.rejects(applyNextLaunch({ ...options, expectedActiveRevision: (await loadProfile({ livePath })).source.revision },
+    async () => {}), /uniquely match the Sol-R left stick/);
+  assert.equal(await fs.readFile(active, 'utf8'), duplicate);
+});
+
+test('Sol-R manual hands survive named copies of generic and portable slots', async t => {
+  const { livePath } = await fixture(t);
+  const devices = [{ slot: 1, device: 'right', product: 'Sol-R Flightstick' },
+    { slot: 2, device: 'left', family: 'sol-r', product: '' }];
+  const file = await saveLayout({ livePath, blank: true, name: 'Sol', devices,
+    edits: [{ context: 'flight', action: 'landing', slot: 2, device: 'left', input: 'button39' }] });
+  const copy = await saveLayout({ livePath, profilePath: file.path, name: 'Sol copy' });
   assert.equal((await fs.readFile(copy.path, 'utf8')).match(/HOST v1/g).length, 2);
   assert.deepEqual((await loadProfile({ livePath, profilePath: copy.path })).devices, devices);
 });

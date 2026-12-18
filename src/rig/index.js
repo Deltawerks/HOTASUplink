@@ -667,6 +667,11 @@ export function createRig(container, { profile = defaultRig, initialPlacement = 
     const spec = devices[device];
     const model = scan || profile.createFallback(device);
     if (scan && spec.rotationY) model.rotation.y = spec.rotationY;
+    // The Sol-R's faceplate and base keep the same orientation on both hands.
+    if (scan && spec.mirrorNode) {
+      const grip = model.getObjectByName(spec.mirrorNode);
+      if (grip) grip.scale.x *= -1;
+    }
     model.traverse(child => {
       if (!child.isMesh) return;
       child.userData.unit = device;
@@ -715,15 +720,17 @@ export function createRig(container, { profile = defaultRig, initialPlacement = 
       installModel(mirror, null);
       return loadHand('left');
     }
-    // The ALPHA left scan is a reflection of the right, including its UVs.
     // Share geometry and textures; hand fades need independent materials.
     const reflected = scan.clone();
     reflected.traverse(child => {
       if (child.isMesh) child.material = Array.isArray(child.material)
         ? child.material.map(material => material.clone()) : child.material.clone();
     });
-    reflected.scale.x *= -1;
-    reflected.position.x = devices.left.mirrorOffsetX;
+    // The ALPHA reflects the entire scan, including its UVs.
+    if (!devices.left.mirrorNode) {
+      reflected.scale.x *= -1;
+      reflected.position.x = devices.left.mirrorOffsetX;
+    }
     const left = new THREE.Group();
     left.add(reflected);
     installModel('left', left);

@@ -1,6 +1,6 @@
 'use strict';
 
-const { stickHand, stickFamily, isApacheBox, isFalconPedals, isT16000m, x56Role } = require('../rig/device-identity.mjs');
+const { stickHand, stickFamily, isApacheBox, isFalconPedals, isT16000m, x56Role, solRHand } = require('../rig/device-identity.mjs');
 
 // A game slot is an ordinal. Only a nonempty product record unique in both files
 // identifies a joystick across a reorder; a hand label or the same slot alone cannot.
@@ -15,14 +15,16 @@ function productIndex(profile) {
     const product = (attrs.Product || '').trim().replace(/\s+/g, ' ').toLowerCase();
     // A manually created pedal layout knows the model but may lack its Windows GUID.
     const falcon = isFalconPedals(product);
-    // A name-only Logitech layout and an older Saitek Product GUID can
-    // describe the same unit. Each role still has to be unique in both files.
+    // The same role can be recorded by product name or USB ID alone.
+    // Each role still has to be unique in both files.
     const x56 = x56Role(product);
-    const key = falcon ? 'virpil:r1-falcon' : isApacheBox(product) ? 'apache:mfd' : x56 ? 'x56:' + x56 : product;
+    const solR = solRHand(product);
+    const role = x56 ? 'x56:' + x56 : solR ? 'sol-r:' + solR : null;
+    const key = falcon ? 'virpil:r1-falcon' : isApacheBox(product) ? 'apache:mfd' : role || product;
     counts.set(key, (counts.get(key) || 0) + 1);
     const hasGuid = /\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}/.test(key);
     if (seenSlots.has(slot)) bySlot.delete(slot);
-    else if (hasGuid || falcon || isApacheBox(product) || x56 || stickHand(key) !== 'unknown') bySlot.set(slot, key);
+    else if (hasGuid || falcon || isApacheBox(product) || role || stickHand(key) !== 'unknown') bySlot.set(slot, key);
     seenSlots.add(slot);
   }
   return { bySlot, counts };
@@ -127,10 +129,12 @@ function compareJoysticks(expected, active, expectedProfile, activeProfile, sele
   for (const [savedSlot, activeSlot] of selected?.routes || []) {
     const saved = expected.devices.get(savedSlot);
     const actual = active.devices.get(activeSlot);
-    if (stickFamily(saved) === 'thrustmaster' && isT16000m(actual) &&
+    const family = stickFamily(saved);
+    if (((family === 'thrustmaster' && isT16000m(actual)) ||
+         (family === 'sol-r' && stickFamily(actual) === family)) &&
         ['left', 'right'].includes(saved.device) && actual.device === saved.device) {
-      // The pilot or the file identified both hands. The two factory product GUIDs are identical.
-      const handKey = 't16000m:' + saved.device;
+      // T.16000Ms share a PID. Name-only Sol-R exports may also need a hand hint.
+      const handKey = (family === 'sol-r' ? 'sol-r:' : 't16000m:') + saved.device;
       for (const [index, slot] of [[expectIds, savedSlot], [activeIds, activeSlot]]) {
         index.bySlot.set(slot, handKey);
         index.counts.set(handKey, 1);

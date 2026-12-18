@@ -362,7 +362,8 @@ internal static class Reader
         ushort product = BitConverter.ToUInt16(bytes, 2);
         return vendor == 0x231d || vendor == 0x3344 ||
             (vendor == 0x0738 && (product == 0x2221 || product == 0xa221)) || // X56 stick and throttle
-            (vendor == 0x044f && product == 0xb10a); // Thrustmaster T.16000M
+            (vendor == 0x044f && (product == 0xb10a || // T.16000M
+                product == 0x0422 || product == 0x042a)); // Sol-R Flightstick right and left
     }
 
     private static List<DirectInput.DeviceInfo> ListConnected(IntPtr input)

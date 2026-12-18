@@ -158,10 +158,10 @@ export function resolveTarget({ control, profile, hardware = [], slots = {}, cap
     if (priorSem.length === 1 && priorSem[0].device !== host) evidence.push('The saved SEM was on the ' + priorSem[0].device + ' stick.');
   }
   evidence.push((hasChoice ? 'Selected' : 'Saved') + ' game slot · js' + slot + '_' + input + '.');
-  // Windows may identify a throttle by USB ID alone. Exporting only a
-  // generic display name would lose its role when the layout is reopened.
+  // For some sticks only the USB ID identifies the hand. A generic Windows
+  // name would lose that role when the layout is reopened.
   const reportedName = reported?.name || '';
-  const identifiable = family !== 'x56' || (stickFamily(reportedName) === family && stickHand(reportedName) === host);
+  const identifiable = !['x56', 'sol-r'].includes(family) || (stickFamily(reportedName) === family && stickHand(reportedName) === host);
   const product = recorded?.product || (identifiable ? reportedName : '');
   return { ...result, ok: true, host, slot, input, assignedRows: control.rows || [], reason: evidence.join(' '),
     deviceRecord: hands.has(host) ? { slot, device: host, product, ...(!product && family !== 'vkb' ? { family } : {}) } : null };

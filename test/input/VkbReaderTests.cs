@@ -130,6 +130,11 @@ internal static class VkbReaderTests
     internal static int Main()
     {
         Check(Reader.SupportsProduct(new Guid("b10a044f-0000-0000-0000-504944564944")), "T.16000M recognized by USB product");
+        Check(Reader.SupportsProduct(new Guid("0422044f-0000-0000-0000-504944564944")), "Sol-R right flightstick recognized");
+        Check(Reader.SupportsProduct(new Guid("042a044f-0000-0000-0000-504944564944")), "Sol-R left flightstick recognized");
+        Check(!Reader.SupportsProduct(new Guid("0420044f-0000-0000-0000-504944564944")), "Sol-R base with Viper grip excluded");
+        Check(!Reader.SupportsProduct(new Guid("0447044f-0000-0000-0000-504944564944")), "Sol-R throttle excluded");
+        Check(!Reader.SupportsProduct(new Guid("0422046d-0000-0000-0000-504944564944")), "Sol-R PID from another vendor excluded");
         Check(Reader.SupportsProduct(new Guid("22210738-0000-0000-0000-504944564944")), "X56 stick recognized");
         Check(Reader.SupportsProduct(new Guid("a2210738-0000-0000-0000-504944564944")), "X56 throttle recognized");
         Check(!Reader.SupportsProduct(new Guid("22150738-0000-0000-0000-504944564944")), "Other Saitek devices excluded");

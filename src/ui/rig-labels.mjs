@@ -154,6 +154,31 @@ function firstAssigned(controls, context) {
   return best;
 }
 
+// Some hats can report either POV directions or numbered buttons. Use the
+// mode shown by the layout or current input for empty slots, but keep every
+// binding visible and both modes available in the full control popup.
+function quickSlots(controls, entries) {
+  const mode = controls.find((control, i) => control.hatMode && entries[i].active)?.hatMode ||
+    controls.find(control => control.hatMode && control.rows.length)?.hatMode || 'pov';
+  const visible = entries.filter((entry, i) => {
+    if (!entry.direction) return false;
+    const control = controls[i];
+    if (control.group === 'pov' && povAxes[entry.key]) return entry.actions.length > 0;
+    if (entry.actions.length || entry.active || entry.edited) return true;
+    if (!control.hatMode) return !control.virtualAxis;
+    return control.hatMode === mode && !entries.some(other => other.direction === entry.direction &&
+      (other.actions.length || other.edited));
+  });
+  // An imported layout can bind a cardinal direction in both modes.
+  // Distinguish those actions on the expanded chip as well as in its popup.
+  if (!controls.some(control => control.hatMode)) return visible;
+  return visible.map(entry => {
+    if (!visible.some(other => other !== entry && other.direction === entry.direction)) return entry;
+    const code = entry.key.startsWith('hat') ? 'POV' : entry.key.replace(/^button/, 'B');
+    return { ...entry, compactName: code + ' · ' + (entry.compactName || entry.text) };
+  });
+}
+
 export function rigLabels(sheet, focus, selected, { reference = false, context = 'all', editing = false, compact = false, editedIds, placement = 'right' } = {}) {
   compact = compact && !reference;
   const current = sheet.find(control => control.id === selected && canLocate(control));
@@ -186,10 +211,10 @@ export function rigLabels(sheet, focus, selected, { reference = false, context =
     const item = groupEntries.find(entry => entry.key === representative.key);
     const motion = compact && group === 'motion' && (device === 'left' || device === 'right');
     const axisSlots = motion && groupEntries.filter(entry => entry.actions.length || entry.active || entry.edited).map(gripAxisSlot);
-    // A1's digital POV and analogue ministick share one physical cap. Show all
-    // its directions and any bound axes; the detailed popup lists both modes.
-    const hatSlots = expandable && groupEntries.filter(entry => entry.direction && (group !== 'pov' || !povAxes[entry.key] || entry.actions.length));
+    const hatSlots = expandable && quickSlots(controls, groupEntries);
     return { ...item, device, group, groupTitle: title, groupEntries,
+      ...(compact && !editing && !chosen && !edited && controls.every(c => c.detailOnly && !c.rows.length)
+        ? { detailOnly: true } : {}),
       ...(compact ? { compact: true, compactName: expandable || motion ? title : item.compactName || 'Unassigned' } : {}),
       ...(expandable ? { hatSlots, editSlots: editing } : {}),
       ...(motion ? { axisSlots, editSlots: editing } : {}),

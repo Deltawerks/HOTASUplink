@@ -10,6 +10,7 @@ Choose your controller setup in the app. Each includes a starter layout you can 
 - **VKB Gladiator EVO right stick and left Omni-Throttle**, with optional GNX SEM
 - **VIRPIL VPC Constellation ALPHA Prime pair** on MT-50CM3 bases, with optional R1-FALCON pedals
 - **Logitech / Saitek X56 Rhino HOTAS** with a left split throttle and right flight stick
+- **Thrustmaster Sol-R 2 HOSAS Space Sim Duo** with left and right flight sticks
 
 The screenshot shows the VKB setup with example bindings.
 
@@ -33,10 +34,13 @@ Uplink checks the RSI Launcher’s recent LIVE launches to find your installatio
 | VIRPIL ALPHA Prime | The bundled VIRPIL starter. Star Citizen LIVE build 4.10.201.48085 has no factory layout for this pair. |
 | Thrustmaster T.16000M FCS Space Sim Duo | The installed **Thrustmaster T.16000M Dual** preset. The bundled Duo flight starter is available offline. |
 | Logitech / Saitek X56 Rhino HOTAS | The bundled X56 flight starter. The stick handles yaw, pitch and roll. The right throttle lever controls forward and reverse thrust. The throttle ministick handles lateral and vertical strafe. |
+| Thrustmaster Sol-R 2 HOSAS Space Sim Duo | The bundled Sol-R starter uses the left stick for strafing and thrust, the right for yaw, pitch and roll, and the outer hats for shields and targeting. |
 
 The top bar identifies the layout you are viewing. HOTAS Uplink starters are example flight bindings created by DeltaWerks. You can explore each setup before you plug in a controller or install the game. To see your own bindings for a nonstandard installation, click **Choose LIVE folder…** and select the folder containing `Data.p4k`.
 
 For the X56, connect both USB devices. Uplink identifies the stick and throttle separately, even when their Star Citizen joystick numbers change. Choose **Throttle** or **Stick** to focus the model. The M1, M2 and S1 switch positions are separate inputs. Use **Input monitor** to check what your driver reports if you use custom modes.
+
+For the **Sol-R 2**, set the [switch under each base](https://ts.thrustmaster.com/download/accessories/Manuals/SOL-R/Sol-R_FlightStick_user-manual_21L.pdf#page=34) to **LEFT HANDED** or **RIGHT HANDED** before connecting USB. Choose **Sol-R 2 HOSAS Duo** and press each trigger in **Input monitor** to check the two sides. The grip rests change sides while the numbered buttons keep their positions. Use **Left** or **Right** to see unassigned switch labels, or click a switch marker directly. Quick view supports both POV and button mappings for the outer hats.
 
 For the T.16000M Duo, set each stick’s underside switch to the hand that uses it. If your game profile lists two sticks with the same name, choose **Identify sticks…** and match each hand to its joystick number in Star Citizen. For live highlighting, choose **Identify left stick** and press its trigger, then repeat on the right. Choose **Save stick assignments**. You can revisit this under **Settings → Thrustmaster sticks**.
 

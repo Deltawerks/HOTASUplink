@@ -29,7 +29,7 @@ async function setup(t, installed = false) {
 test('bundled flight layouts identify each hand and offer editable actions without a game installation', async t => {
   const livePath = await setup(t);
   const sources = await listSources(livePath);
-  assert.deepEqual(sources.map(s => s.path), ['starter:vkb', 'starter:virpil', 'starter:t16000m-duo', 'starter:x56']);
+  assert.deepEqual(sources.map(s => s.path), ['starter:vkb', 'starter:virpil', 'starter:t16000m-duo', 'starter:x56', 'starter:sol-r']);
   for (const source of sources) {
     const options = { livePath, profilePath: source.path };
     const preview = await loadProfile(options);
@@ -43,15 +43,17 @@ test('bundled flight layouts identify each hand and offer editable actions witho
     assert.ok(preview.devices.every(d => stickFamily(d) === (source.family || source.manufacturer.toLowerCase())));
     const boost = preview.bindings.find(row => row.action === 'v_afterburner');
     assert.equal(boost.device, 'left');
-    assert.equal(boost.input, source.path === 'starter:virpil' ? 'button4' : 'button1');
+    const boostKey = { 'starter:virpil': 'button4', 'starter:sol-r': 'button24' };
+    assert.equal(boost.input, boostKey[source.path] || 'button1');
     assert.equal(boost.label, 'Boost');
     assert.equal((await listActions(options)).length, starterDefinitions.size);
     await assert.rejects(saveLayout({ ...options, name: 'Flight', expectedRevision: preview.source.revision }), /Choose.*LIVE/);
-    const exportPath = path.join(path.dirname(livePath), source.manufacturer + '.xml');
+    const exportPath = path.join(path.dirname(livePath), source.path.slice('starter:'.length) + '.xml');
+    const replacement = source.path === 'starter:sol-r' ? 'button6' : 'button31';
     await saveLayout({ ...options, name: 'Flight', exportPath, expectedRevision: preview.source.revision,
-      edits: [{ context: boost.context, action: boost.action, slot: boost.slot, previous: boost, input: 'button31' }] });
+      edits: [{ context: boost.context, action: boost.action, slot: boost.slot, previous: boost, input: replacement }] });
     const external = await loadProfile({ livePath, profilePath: exportPath });
-    assert.equal(external.bindings.find(row => row.action === boost.action).input, 'button31');
+    assert.equal(external.bindings.find(row => row.action === boost.action).input, replacement);
     await assert.rejects(applyNextLaunch(options, () => true), /Choose a saved layout/);
   }
   await assert.rejects(fs.stat(livePath), { code: 'ENOENT' });
@@ -60,19 +62,20 @@ test('bundled flight layouts identify each hand and offer editable actions witho
 test('an edited named starter copy reopens with the selected hands and no unrelated inherited joystick actions', async t => {
   const livePath = await setup(t, true);
 
-  for (const family of ['vkb', 'virpil', 'x56']) {
+  for (const family of ['vkb', 'virpil', 'x56', 'sol-r']) {
     const options = { livePath, profilePath: 'starter:' + family };
     const starter = await loadProfile(options);
     assert.equal(starter.source.canSave, true);
     assert.equal(starter.bindings.length, starterDefinitions.size);
     assert.ok(starter.bindings.every(row => row.origin === 'profile'));
     const boost = starter.bindings.find(row => row.action === 'v_afterburner');
+    const replacement = family === 'sol-r' ? 'button6' : 'button31';
     const saved = await saveLayout({ ...options, expectedRevision: starter.source.revision, devices: starter.devices,
       name: 'My ' + family, edits: [{ context: boost.context, action: boost.action, device: 'left', slot: boost.slot,
-        input: 'button31', previous: boost }] });
+        input: replacement, previous: boost }] });
     const reopened = await loadProfile({ livePath, profilePath: saved.path });
     assert.deepEqual(reopened.devices, starter.devices);
-    assert.deepEqual(reopened.bindings, starter.bindings.map(row => row === boost ? { ...boost, input: 'button31' } : row));
+    assert.deepEqual(reopened.bindings, starter.bindings.map(row => row === boost ? { ...boost, input: replacement } : row));
     const untouched = await loadProfile(options);
     assert.deepEqual(untouched.bindings, starter.bindings);
     assert.equal(untouched.source.revision, starter.source.revision);
@@ -87,6 +90,7 @@ test('untouched named starter copies apply to reordered hands while preserving k
     ['vkb', 'VKB Gladiator EVO L', 'VKB Gladiator EVO R'],
     ['virpil', 'VPC MT-50CM3 L', 'VPC MT-50CM3 R'],
     ['x56', 'Saitek Pro Flight X-56 Rhino Throttle', 'Saitek Pro Flight X-56 Rhino Stick'],
+    ['sol-r', 'Thrustmaster Sol-R [L] Flightstick', 'Thrustmaster Sol-R [R] Flightstick'],
   ]) {
     const original = `<ActionMaps><ActionProfiles profileName="Pilot">
       <options type="joystick" instance="1" Product="${left}"/>
@@ -156,6 +160,56 @@ test('X56 starter routes every binding to a physical input and uses the throttle
   assert.equal(mapped.get('v_pitch'), 'right:y');
   assert.equal(mapped.get('v_roll'), 'right:rotz');
   assert.equal(mapped.get('v_atc_request'), 'left:button8');
+});
+
+test('Sol-R keeps both numbered panels fixed and moves the optional POV to the outer hat', () => {
+  const { solRControlsByDevice } = require('../rig/sol-r-controls.mjs');
+  for (const [device, controls] of Object.entries(solRControlsByDevice)) {
+    assert.ok(controls.every(c => c.device === device));
+    assert.equal(new Set(controls.map(c => c.key)).size, controls.length);
+    const byKey = new Map(controls.map(c => [c.key, c]));
+    const buttons = Array.from({ length: 44 }, (_, i) => byKey.get('button' + (i + 1)));
+    assert.ok(buttons.every(c => c?.kind === 'button'));
+    assert.deepEqual(buttons.slice(23, 29).map(c => c.group), ['trigger', 'trigger', 'lever', 'lever', 'pinky', 'ministick']);
+    assert.deepEqual(buttons.slice(19, 23).map(c => c.position), [1, 2, 3, 4]);
+    for (const [side, first] of [['left', 30], ['right', 40]]) {
+      const hat = buttons.slice(first - 1, first + 4);
+      assert.deepEqual(hat.map(c => c.direction), ['press', 'left', 'up', 'right', 'down']);
+      assert.ok(hat.every(c => c.group === side + '-hat'));
+      assert.ok(hat.slice(1).every(c => c.hatMode === (side === device ? 'buttons' : undefined)));
+    }
+    const pov = controls.filter(c => c.kind === 'hat');
+    assert.equal(pov.length, 8);
+    assert.ok(pov.every(c => c.group === device + '-hat' && c.hatMode === 'pov'));
+    assert.deepEqual(Object.fromEntries(controls.filter(c => c.kind === 'axis').map(c => [c.key, c.group])), {
+      x: 'motion', y: 'motion', rotz: 'motion', rotx: 'ministick', roty: 'ministick',
+      z: 'throttle', slider1: 'encoder', slider2: 'scroll',
+    });
+    assert.ok(['slider1', 'slider2'].every(key => byKey.get(key).virtualAxis));
+  }
+  const panel = controls => controls.filter(c => c.kind === 'button' && Number(c.key.slice(6)) <= 23)
+    .map(({ key, group, label }) => [key, group, label]);
+  assert.deepEqual(panel(solRControlsByDevice.left), panel(solRControlsByDevice.right));
+});
+
+test('Sol-R starter binds both hands in POV mode without relying on virtual wheel axes', async t => {
+  const { solRControlsByDevice } = require('../rig/sol-r-controls.mjs');
+  const { buildSheet } = require('../ui/bindings.mjs');
+  const profile = await loadProfile({ livePath: await setup(t), profilePath: 'starter:sol-r' });
+  const sheet = buildSheet(profile, solRControlsByDevice, {}, 'sol-r');
+  assert.equal(sheet.length, 120);
+  assert.ok(sheet.every(c => c.group !== 'unmapped'));
+  assert.equal(sheet.filter(c => c.rows.length).length, 34);
+  assert.ok(sheet.every(c => !c.rows.length || (!c.virtualAxis && c.hatMode !== 'buttons')));
+  const mapped = new Map(sheet.flatMap(c => c.rows.map(row => [row.action, c.id])));
+  assert.equal(mapped.get('v_strafe_vertical'), 'left:rotz');
+  assert.equal(mapped.get('v_roll'), 'right:rotz');
+  assert.equal(mapped.get('v_atc_request'), 'left:button39');
+  assert.equal(mapped.get('v_weapon_preset_fire_guns0'), 'right:button24');
+  assert.equal(mapped.get('v_weapon_preset_fire_guns1'), 'right:button25');
+  assert.equal(mapped.get('v_shield_raise_level_forward'), 'left:hat1_up');
+  assert.equal(mapped.get('v_target_under_reticle'), 'right:button32');
+  assert.equal(mapped.get('v_target_cycle_pinned_back'), 'right:hat1_left');
 });
 
 test('pedal starter includes rudder and only identified toe axes, isolated from the two-stick starter', async t => {

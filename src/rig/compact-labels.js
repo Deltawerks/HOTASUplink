@@ -317,6 +317,11 @@ export function createCompactLabels(host, edit, devices) {
       if (expanded === row && markerAnchor) {
         markerAnchor.x = row.ax; markerAnchor.y = row.ay;
       }
+      // Empty switch banks still open from their markers in the desk overview.
+      if (row.item.detailOnly && scope === 'all' && !showHatDirections) {
+        hide(row, true);
+        continue;
+      }
       row.depth = point.z; row.unit = target.parent; row.marker = target;
       if (row.summary) {
         const detailed = Boolean(row.item.axisSlots) || (row.closeOnly ? closeHatDirections : showHatDirections);

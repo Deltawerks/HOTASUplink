@@ -3,7 +3,7 @@ import { defaultRig, rigForId, rigProfiles } from '../rig/profiles.mjs';
 import { isApacheBox, isT16000m, stickFamily } from '../rig/device-identity.mjs';
 import { apacheControls, assignApacheInput } from '../rig/apache-box.mjs';
 import { duoSignature, pairDuoProfile, pairWindowsSticks } from '../rig/t16000m-routing.mjs';
-import { buildSheet, isPedalToeAxis, isWheelAxis, liveHand, physicalInput } from './bindings.mjs';
+import { ambiguousSolR, buildSheet, isPedalToeAxis, isWheelAxis, liveHand, physicalInput, solRHandHint } from './bindings.mjs';
 import { actionNames, canLocate, orderedActions, rigLabels } from './rig-labels.mjs';
 import { createMonitor } from './monitor.js';
 import { hasAxisTravel, startLiveInput } from './live-input.mjs';
@@ -380,6 +380,10 @@ function setNotice() {
   } else if (controllerSetup.devices.sem && liveSide && ['left', 'right'].includes(previousHost?.device) && previousHost.device !== liveSide) {
     text = `Saved SEM bindings use the ${previousHost.device} stick. Windows sees the SEM on the ${liveSide} stick.`;
     if (currentHost.readable !== false) text += ' Live input is available in Input monitor.';
+  }
+  if (!sourceError && controllerSetup.family === 'sol-r' && hardware.some(d => ambiguousSolR(d, hardware))) {
+    text = [solRHandHint, text].filter(Boolean).join(' ');
+    level = 'warning';
   }
   const notice = $('notice');
   notice.dataset.level = level;

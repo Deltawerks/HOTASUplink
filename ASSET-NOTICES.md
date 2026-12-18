@@ -19,4 +19,6 @@ The optional Apache Button Box uses an owner-supplied reconstruction, optimized 
 
 The X56 Rhino stick and split throttle use separate reconstructions from an owner's photographs. DeltaWerks removed the desk mounts and prepared both models for the viewer. Logitech and Saitek product names identify compatible hardware.
 
+The Thrustmaster Sol-R 2 HOSAS Space Sim Duo uses a supplied reconstruction based on product references. DeltaWerks rebuilt the button banks and adapted the grip for both hands. The two sticks share a single model and texture set.
+
 The source and Windows packages include the finished controller models. The source stores these files in `assets/rig/`. In the Windows ZIP they are in `resources/app/assets/rig/`.

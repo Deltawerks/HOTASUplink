@@ -3,6 +3,8 @@ export const defaultRigId = 'vkb-gladiator-evo-omni';
 export const virpilAlphaId = 'virpil-constellation-alpha';
 export const t16000mDuoId = 't16000m-duo';
 export const x56Id = 'x56-rhino';
+export const solRDuoId = 'sol-r-duo';
+const solR = new URL('../../assets/rig/sol-r.glb', import.meta.url).href;
 export const modelAssetsByRig = {
   [defaultRigId]: {
     left: new URL('../../assets/rig/left.glb', import.meta.url).href,
@@ -23,4 +25,5 @@ export const modelAssetsByRig = {
     left: new URL('../../assets/rig/x56-throttle.glb', import.meta.url).href,
     right: new URL('../../assets/rig/x56-stick.glb', import.meta.url).href,
   },
+  [solRDuoId]: { left: solR, right: solR },
 };

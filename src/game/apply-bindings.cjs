@@ -64,7 +64,7 @@ function indexProfile(profile) {
 
 function routesFor(source, active, scope, presetProfile) {
   if (scope != null && (!isStickFamily(scope.family) || typeof scope.pedals !== 'boolean' ||
-      (scope.pedals && (scope.family === 'thrustmaster' || scope.family === 'x56')) ||
+      (scope.pedals && !['vkb', 'virpil'].includes(scope.family)) ||
       (scope.apache !== undefined && (typeof scope.apache !== 'boolean' || (scope.apache && scope.family !== 'thrustmaster'))))) {
     throw new Error('Choose a supported controller setup before applying or checking a layout.');
   }
@@ -79,20 +79,27 @@ function routesFor(source, active, scope, presetProfile) {
     if (scope?.family === 'thrustmaster' && family === scope.family && !hand(saved.device)) {
       throw new Error('Open Settings → Identify sticks and assign the saved T.16000M joystick slots.');
     }
+    if (scope?.family === 'sol-r' && family === scope.family && !hand(saved.device)) {
+      throw new Error('The saved Sol-R slot JS' + saved.slot + ' has no hand. Check the switches on the bases and reload the game bindings.');
+    }
     if (box || pedals) {
       if (!(box ? scope?.apache : scope?.pedals) || !assignedSlots.has(saved.slot)) continue;
     } else if (!hand(saved.device) || (scope && family !== scope.family)) continue;
     const sameRole = entry => entry.device === saved.device && (box || pedals || stickFamily(entry) === family);
     const candidates = [...active.values()].filter(sameRole);
-    // X56 product names vary with the driver. A spelling match cannot
-    // distinguish two X56 throttles or two X56 sticks in the same layout.
-    const exact = family !== 'x56' && saved.product && candidates.filter(actual => productId(saved.product) === productId(actual.product));
+    // Different names for one hardware role cannot disambiguate two X56
+    // throttles or two Sol-R sticks with the same handedness switch setting.
+    const exact = family !== 'x56' && family !== 'sol-r' && saved.product &&
+      candidates.filter(actual => productId(saved.product) === productId(actual.product));
     const matches = exact?.length ? exact : (family || pedals || box) ? candidates : [];
     if (matches.length !== 1 || (!exact?.length && [...source.values()].filter(sameRole).length !== 1) || targetSlots.has(matches[0].slot)) {
       const name = box ? 'Apache Button Box (MFD)' : pedals ? 'R1-FALCON pedals' :
         family === 'x56' && saved.device === 'left' ? 'X56 throttle' : saved.device + ' stick';
       if (family === 'thrustmaster' && [...active.values()].some(d => stickFamily(d) === family && !hand(d.device))) {
         throw new Error('Could not uniquely match the ' + name + '. Choose its active game slot in Settings → Identify sticks.');
+      }
+      if (family === 'sol-r') {
+        throw new Error('Could not uniquely match the Sol-R ' + name + '. Set one base to left-handed and the other to right-handed, then reload the game bindings.');
       }
       throw new Error('Could not uniquely match the ' + name + ' to the active game profile.');
     }

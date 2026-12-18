@@ -1,4 +1,5 @@
 import { createMonitorHistory } from './monitor-history.mjs';
+import { ambiguousSolR, solRHandHint } from './bindings.mjs';
 import { isApacheBox, isFalconPedals, isT16000m, stickFamily, stickHand } from '../rig/device-identity.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -56,7 +57,9 @@ function renderCards(container, devices, profile) {
     const details = element('details', 'monitor-device-details');
     details.append(element('summary', '', 'Device identity'), element('p', 'monitor-id', device.id));
     const ambiguousPedals = isFalconPedals(device) && devices.some(other => other.id !== device.id && isFalconPedals(other));
-    const saved = ambiguousPedals || (isApacheBox(device) && devices.filter(isApacheBox).length !== 1) ? null : savedDeviceFor(device, profile);
+    const ambiguousHand = ambiguousSolR(device, devices);
+    if (ambiguousHand) card.append(element('div', 'monitor-mismatch', solRHandHint));
+    const saved = ambiguousHand || ambiguousPedals || (isApacheBox(device) && devices.filter(isApacheBox).length !== 1) ? null : savedDeviceFor(device, profile);
     if (saved) {
       const label = 'Saved JS' + saved.slot + ' · ' + (saved.name || 'Joystick');
       details.append(element('p', '', label + (saved.pid ? ' · USB ' + saved.vid + ' / ' + saved.pid : '')));
