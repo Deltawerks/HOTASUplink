@@ -25,5 +25,8 @@ export const modelAssetsByRig = {
     left: new URL('../../assets/rig/x56-throttle.glb', import.meta.url).href,
     right: new URL('../../assets/rig/x56-stick.glb', import.meta.url).href,
   },
-  [solRDuoId]: { left: solR, right: solR },
+  [solRDuoId]: {
+    left: solR, right: solR,
+    pedals: new URL('../../assets/rig/logitech-pro-rudder.glb', import.meta.url).href,
+  },
 };

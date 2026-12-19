@@ -1,4 +1,4 @@
-import { isApacheBox, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
+import { isApacheBox, matchesPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
 import { hasAxisTravel } from './live-input.mjs';
 import { primaryLabel, solRHandHint } from './bindings.mjs';
 
@@ -23,7 +23,7 @@ function deviceReport({ hardware, controllerSetup, profile, sheet, compatibility
   const roles = ['right', 'left', ...['pedals', 'apache', 'sem'].filter(role =>
     sheet.some(item => item.device === role && isKnown(item)))];
   return roles.map(role => {
-    const matches = role === 'pedals' ? isFalconPedals : role === 'apache' ? isApacheBox :
+    const matches = role === 'pedals' ? d => matchesPedals(d, family) : role === 'apache' ? isApacheBox :
       role === 'sem' ? d => stick(d) && hasSem(d) : d => stick(d) && stickHand(d) === role;
     const live = hardware.filter(matches);
     const slots = devices.filter(d => isStick(role) ? stick(d) && d.device === role : matches(d));
@@ -88,7 +88,7 @@ function testSteps(devices, sheet) {
     for (const item of sheet) {
       if (item.device !== role || !isKnown(item) || item.kind !== 'axis' || item.needsCapture) continue;
       if (!item.prompt && role !== 'pedals' && item.group !== 'motion') continue;
-      const prompt = item.prompt || (role === 'pedals' ? item.key === 'z' ? 'Slide the rudder pedals' : 'Press the ' + item.label.toLowerCase()
+      const prompt = item.prompt || (role === 'pedals' ? item.group === 'rudder' ? 'Slide the rudder pedals' : 'Press the ' + item.label.toLowerCase()
         : (motions[item.key] || 'Twist the SIDE stick').replace('SIDE', role));
       steps.push({ id, role, prompt, key: item.reportedInput || item.key });
     }
@@ -107,10 +107,13 @@ export function preflightReport(context) {
     kind === 'active' ? 'Active profile at last load' : kind === 'starter' ? 'Starter preview' : 'Layout preview';
   const notes = [];
   if (compatibilityMode) notes.push('Compatibility mode disables live input. Start HOTAS Uplink normally to test hardware.');
-  else if (devices.some(d => d.state.startsWith('Identify') || d.state === 'Multiple matches')) {
+  else if (devices.some(d => d.state.startsWith('Identify') || (d.role !== 'pedals' && d.state === 'Multiple matches'))) {
     if (controllerSetup.family === 'thrustmaster') notes.push('Use Settings → Thrustmaster sticks to identify both hands.');
     else if (controllerSetup.family === 'sol-r') notes.push(solRHandHint);
     else notes.push('Check device names and input in Input monitor. Each hand needs a unique match.');
+  }
+  if (devices.some(d => d.role === 'pedals' && d.state === 'Multiple matches')) {
+    notes.push('Connect one matching set of pedals to test the rudder and toe brakes.');
   }
   if (unavailable) notes.push(sourceError || 'Choose a layout or locate the LIVE folder.');
   else if (kind !== 'active' || editing) notes.push('Use Load game bindings → Active game profile to check your saved game controls.');

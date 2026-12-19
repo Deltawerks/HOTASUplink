@@ -21,4 +21,6 @@ The X56 Rhino stick and split throttle use separate reconstructions from an owne
 
 The Thrustmaster Sol-R 2 HOSAS Space Sim Duo uses a supplied reconstruction based on product references. DeltaWerks rebuilt the button banks and adapted the grip for both hands. The two sticks share a single model and texture set.
 
+The optional Logitech G Pro Flight Rudder Pedals view uses a supplied 3D model optimized for HOTAS Uplink.
+
 The source and Windows packages include the finished controller models. The source stores these files in `assets/rig/`. In the Windows ZIP they are in `resources/app/assets/rig/`.

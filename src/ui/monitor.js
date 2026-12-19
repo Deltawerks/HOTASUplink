@@ -1,6 +1,6 @@
 import { createMonitorHistory } from './monitor-history.mjs';
 import { ambiguousSolR, solRHandHint } from './bindings.mjs';
-import { isApacheBox, isFalconPedals, isT16000m, stickFamily, stickHand } from '../rig/device-identity.mjs';
+import { isApacheBox, isFalconPedals, isLogitechPedals, isT16000m, stickFamily, stickHand } from '../rig/device-identity.mjs';
 
 const byId = (id) => document.getElementById(id);
 
@@ -11,7 +11,7 @@ function element(tag, className, text) {
   return node;
 }
 
-function savedDeviceFor(device, profile) {
+function savedDeviceFor(device, profile, pedalMatch) {
   const saved = profile?.devices || [];
   const vendor = String(device.vid || '').toUpperCase();
   const product = String(device.pid || '').toUpperCase();
@@ -24,7 +24,7 @@ function savedDeviceFor(device, profile) {
   const family = stickFamily(device);
   if (isT16000m(device) && side === 'unknown') return null;
   const candidates = isT16000m(device) ? saved.filter(entry => isT16000m(entry) && entry.device === side)
-    : isApacheBox(device) ? saved.filter(isApacheBox) : exact.length ? exact : isFalconPedals(device) ? saved.filter(isFalconPedals)
+    : isApacheBox(device) ? saved.filter(isApacheBox) : pedalMatch ? saved.filter(pedalMatch) : exact.length ? exact
     : saved.filter((entry) => side !== 'unknown' && entry.device === side && stickFamily(entry) === family);
   if (candidates.length !== 1) return null;
   const entry = candidates[0];
@@ -56,10 +56,11 @@ function renderCards(container, devices, profile) {
     card.append(element('p', 'physical', 'USB ' + device.vid + ' / ' + device.pid));
     const details = element('details', 'monitor-device-details');
     details.append(element('summary', '', 'Device identity'), element('p', 'monitor-id', device.id));
-    const ambiguousPedals = isFalconPedals(device) && devices.some(other => other.id !== device.id && isFalconPedals(other));
+    const pedalMatch = isFalconPedals(device) ? isFalconPedals : isLogitechPedals(device) ? isLogitechPedals : null;
+    const ambiguousPedals = pedalMatch && devices.some(other => other.id !== device.id && pedalMatch(other));
     const ambiguousHand = ambiguousSolR(device, devices);
     if (ambiguousHand) card.append(element('div', 'monitor-mismatch', solRHandHint));
-    const saved = ambiguousHand || ambiguousPedals || (isApacheBox(device) && devices.filter(isApacheBox).length !== 1) ? null : savedDeviceFor(device, profile);
+    const saved = ambiguousHand || ambiguousPedals || (isApacheBox(device) && devices.filter(isApacheBox).length !== 1) ? null : savedDeviceFor(device, profile, pedalMatch);
     if (saved) {
       const label = 'Saved JS' + saved.slot + ' · ' + (saved.name || 'Joystick');
       details.append(element('p', '', label + (saved.pid ? ' · USB ' + saved.vid + ' / ' + saved.pid : '')));

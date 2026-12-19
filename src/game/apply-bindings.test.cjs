@@ -96,6 +96,23 @@ test('declared but unbound Falcon pedals and sticks of other families remain int
   assert.deepEqual(inputsFor(merge(active, preset, options), 'landing'), ['js1_button5', 'js3_z', 'js2_button7']);
 });
 
+test('mixed pedal layouts target only the selected model and reject missing or duplicate hardware', () => {
+  const logitech = 'Logitech G Pro Flight Rudder Pedals', falcon = 'VPC R1-FALCON Pedals';
+  const devices = registry([[1, 'pedals', logitech], [2, 'pedals', falcon]]);
+  const preset = map(declarations(devices) + group(action('roll', bind('js1_rotz') + alternate('js2_z'))));
+  const active = map(declarations(devices) + group(action('roll', bind('js1_x') + alternate('js2_y'))));
+  for (const [family, expected] of [['sol-r', ['js2_y', 'js1_rotz']], ['virpil', ['js1_x', 'js2_z']]]) {
+    const options = { presetDevices: devices, activeDevices: devices, scope: { family, pedals: true } };
+    assert.deepEqual(inputsFor(merge(active, preset, options), 'roll').sort(), expected.sort());
+    const wrong = registry([[1, 'pedals', family === 'sol-r' ? falcon : logitech]]);
+    assert.throws(() => merge(map(declarations(wrong)), preset, { ...options, activeDevices: wrong }), /uniquely match/);
+  }
+  const duplicate = registry([[1, 'pedals', logitech], [2, 'pedals', 'Saitek Pro Flight Rudder Pedals']]);
+  assert.throws(() => merge(map(declarations(duplicate)), preset, {
+    presetDevices: devices, activeDevices: duplicate, scope: { family: 'sol-r', pedals: true }
+  }), /uniquely match.*Logitech/);
+});
+
 test('applies both Request Landing buttons across a slot reorder and retains unrelated bindings and gestures', () => {
   const extraKey = alternate('kb1_n', ' activationMode="hold"');
   const active = map(declarations(live) + group(action('landing', bind('kb1_l') + extraKey + bind('js2_button8') + alternate('js4_button3'))));

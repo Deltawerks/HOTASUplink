@@ -2,7 +2,7 @@
 
 const { readXml, serializeXml, profileIn } = require('./xml.cjs');
 const { readSemHint, readPhysicalHint, physicalHintComment, layoutSlots } = require('./export.cjs');
-const { isStickFamily, stickFamily } = require('../rig/device-identity.mjs');
+const { isStickFamily, stickFamily, matchesPedals, logitechPedalName } = require('../rig/device-identity.mjs');
 const { isJoystickBinding, occupied, defaultJoystickRows, effectiveJoystickRows, canonicalJoystickRows } = require('./joystick-bindings.cjs');
 
 const element = (tag, attrs = {}) => ({ tag, attrs, children: [] });
@@ -64,7 +64,7 @@ function indexProfile(profile) {
 
 function routesFor(source, active, scope, presetProfile) {
   if (scope != null && (!isStickFamily(scope.family) || typeof scope.pedals !== 'boolean' ||
-      (scope.pedals && !['vkb', 'virpil'].includes(scope.family)) ||
+      (scope.pedals && !['vkb', 'virpil', 'sol-r'].includes(scope.family)) ||
       (scope.apache !== undefined && (typeof scope.apache !== 'boolean' || (scope.apache && scope.family !== 'thrustmaster'))))) {
     throw new Error('Choose a supported controller setup before applying or checking a layout.');
   }
@@ -84,16 +84,18 @@ function routesFor(source, active, scope, presetProfile) {
     }
     if (box || pedals) {
       if (!(box ? scope?.apache : scope?.pedals) || !assignedSlots.has(saved.slot)) continue;
+      if (pedals && !matchesPedals(saved, scope.family)) continue;
     } else if (!hand(saved.device) || (scope && family !== scope.family)) continue;
-    const sameRole = entry => entry.device === saved.device && (box || pedals || stickFamily(entry) === family);
+    const sameRole = entry => entry.device === saved.device &&
+      (pedals ? matchesPedals(entry, scope.family) : box || stickFamily(entry) === family);
     const candidates = [...active.values()].filter(sameRole);
-    // Different names for one hardware role cannot disambiguate two X56
-    // throttles or two Sol-R sticks with the same handedness switch setting.
-    const exact = family !== 'x56' && family !== 'sol-r' && saved.product &&
+    // Model aliases do not disambiguate duplicate pedals, X56 throttles
+    // or two Sol-R sticks with the same handedness switch setting.
+    const exact = !pedals && family !== 'x56' && family !== 'sol-r' && saved.product &&
       candidates.filter(actual => productId(saved.product) === productId(actual.product));
     const matches = exact?.length ? exact : (family || pedals || box) ? candidates : [];
     if (matches.length !== 1 || (!exact?.length && [...source.values()].filter(sameRole).length !== 1) || targetSlots.has(matches[0].slot)) {
-      const name = box ? 'Apache Button Box (MFD)' : pedals ? 'R1-FALCON pedals' :
+      const name = box ? 'Apache Button Box (MFD)' : pedals ? (scope.family === 'sol-r' ? logitechPedalName : 'R1-FALCON pedals') :
         family === 'x56' && saved.device === 'left' ? 'X56 throttle' : saved.device + ' stick';
       if (family === 'thrustmaster' && [...active.values()].some(d => stickFamily(d) === family && !hand(d.device))) {
         throw new Error('Could not uniquely match the ' + name + '. Choose its active game slot in Settings → Identify sticks.');

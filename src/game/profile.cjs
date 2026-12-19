@@ -5,10 +5,10 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const gameArchive = require('./archive.cjs');
 const { readXml, serializeXml, profileIn } = require('./xml.cjs');
-const { starters, definitionsForStarter, validatedPedalAxes, createStarterProfile } = require('./starter-layouts.cjs');
+const { starters, isPedalStarter, definitionsForStarter, validatedPedalAxes, createStarterProfile } = require('./starter-layouts.cjs');
 const { falconStarterId } = require('../rig/falcon-starter.mjs');
 const { writeLayout, namedLayoutRevision, readPhysicalHint, readHostHint } = require('./export.cjs');
-const { isApacheBox, isFalconPedals, isT16000m, stickFamily, stickHand } = require('../rig/device-identity.mjs');
+const { isApacheBox, isPedals, isT16000m, stickFamily, stickHand } = require('../rig/device-identity.mjs');
 const { isJoystickBinding } = require('./joystick-bindings.cjs');
 const { confirmedDuoDevices } = require('../rig/t16000m-routing.mjs');
 const { compareJoysticks } = require('./verify.cjs');
@@ -162,7 +162,7 @@ async function catalogFor(livePath) {
 
 function deviceRole(product, sourceKey, slot) {
   if (isApacheBox(product)) return 'apache';
-  if (isFalconPedals(product)) return 'pedals';
+  if (isPedals(product)) return 'pedals';
   // Both T.16000M grips report the same product. These slot roles describe
   // only the game's stock layouts: JS1 is the firing stick and JS2 strafes.
   if ((sourceKey === 'builtin:t16000m-right' || sourceKey === 'builtin:t16000m-dual') && isT16000m(product)) {
@@ -275,7 +275,7 @@ async function listSources(livePath, personalOnly = false) {
     const { name, manufacturer } = presets[key];
     sources.push({ kind: 'builtin', name, manufacturer, path: key });
   }
-  return sources.concat(Object.values(starters).filter(source => source.path !== falconStarterId));
+  return sources.concat(Object.values(starters).filter(source => !isPedalStarter(source.path)));
 }
 
 /** Resolve saved joystick bindings. All installation access is read-only. Paths are relative

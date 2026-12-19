@@ -1,4 +1,4 @@
-import { isApacheBox, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
+import { isApacheBox, isPedals, matchesPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
 import { canonicalToeAxis, falconStarterActions, falconStarterId } from '../rig/falcon-starter.mjs';
 
 // Rig keys describe the reference sheets. Profile slots and Windows device IDs
@@ -29,6 +29,21 @@ function canonical(raw) {
 
 export function isPedalToeAxis(raw) {
   return canonicalToeAxis(raw) !== null;
+}
+
+// A starter records its own devices. Use live hardware and the saved preference
+// to choose the variant, then keep its controls together until a new one loads.
+export function starterForRig(rig, visibility, hardware) {
+  const pedals = rig.devices.pedals;
+  const enabled = visibility[rig.id] ?? (rig.family === 'virpil' || (pedals && hardware.some(pedals.matches)));
+  return enabled && pedals?.starterLayout ? pedals.starterLayout : rig.starterLayout;
+}
+
+export function showPedals(rig, visibility, hardware, profile) {
+  const pedals = rig.devices.pedals;
+  if (!pedals) return false;
+  if (profile.source.kind === 'starter') return profile.source.path === pedals.starterLayout;
+  return visibility[rig.id] ?? (profile.devices.some(pedals.matches) || hardware.some(pedals.matches));
 }
 
 // A signed XML binding identifies a toe on this profile. Other layouts can
@@ -125,9 +140,9 @@ export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb'
   const savedDevices = new Map((profile?.devices || []).map(device => [device.slot, device]));
   const boxSlots = [...savedDevices.values()].filter(isApacheBox).map(d => d.slot);
   const boxKeys = new Map();
-  const pedalSlots = [...savedDevices.values()].filter(isFalconPedals).map(d => d.slot);
+  const pedalSlots = [...savedDevices.values()].filter(d => matchesPedals(d, family)).map(d => d.slot);
   const pedalSlot = pedalSlots.length === 1 ? pedalSlots[0] : null;
-  const toes = pedalInventory.length ? pedalAxes(profile?.bindings || [], pedalSlot, setup.pedalAxes) : new Map();
+  const toes = pedalInventory.some(c => c.needsCapture) ? pedalAxes(profile?.bindings || [], pedalSlot, setup.pedalAxes) : null;
   const matchingDevices = [...savedDevices.values()].filter(d => stickFamily(d) === family && hands.has(d.device));
   const uniqueSlots = new Set(matchingDevices.filter(d => matchingDevices.filter(other => other.device === d.device).length === 1).map(d => d.slot));
   const semHosts = matchingDevices.filter(d => uniqueSlots.has(d.slot) && hasSem(d.product));
@@ -159,11 +174,12 @@ export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb'
     if (!row.input) continue;
     const key = canonical(row.input);
     const saved = savedDevices.get(row.slot);
-    if (isFalconPedals(saved) && !pedalInventory.length) continue;
+    if (isPedals(saved) && (!pedalInventory.length || !matchesPedals(saved, family))) continue;
     if (isApacheBox(saved) && !boxInventory.length) continue;
     let device = saved && !uniqueSlots.has(row.slot) ? 'unknown' : saved?.device || row.device || 'unknown';
     if (boxSlots.length === 1 && boxSlots[0] === row.slot && boxInventory.length) device = 'apache';
-    if (row.slot === pedalSlot && pedalInventory.length) device = 'pedals';
+    if (pedalSlot && row.slot === pedalSlot && pedalInventory.length) device = 'pedals';
+    else if (device === 'pedals') device = 'unknown';
     const unrecorded = !saved || (!saved.product && !saved.family && !hands.has(saved.device));
     const signedSem = row.physicalDevice === 'sem' && (unrecorded || uniqueSlots.has(row.slot));
     if (family === 'vkb' && semInventory.length && (signedSem || (row.slot === semHostSlot && semKeys.has(key)))) {
@@ -172,7 +188,7 @@ export function buildSheet(profile, controlsByDevice, setup = {}, family = 'vkb'
     }
     let physicalKey = device === 'sem' && row.physicalKey ? row.physicalKey : key;
     if (device === 'apache') physicalKey = boxKeys.get(key) || 'raw-' + key;
-    if (device === 'pedals') {
+    if (device === 'pedals' && toes) {
       const toe = [...toes].find(([, axis]) => axis === key)?.[0];
       physicalKey = row.physicalDevice === 'pedals' && row.physicalKey ? row.physicalKey : toe || key;
     }
@@ -194,8 +210,8 @@ export function physicalInput(event, devices, controlsByDevice, family = 'vkb') 
   if (!event) return null;
   const source = devices?.find(d => d.id === event.id);
   let host = uniqueHand(source, family, devices);
-  if (family === 'virpil' && controlsByDevice.pedals && isFalconPedals(source) &&
-      !devices.some(d => d.id !== source.id && isFalconPedals(d))) host = 'pedals';
+  if (controlsByDevice.pedals && matchesPedals(source, family) &&
+      !devices.some(d => d.id !== source.id && matchesPedals(d, family))) host = 'pedals';
   if (family === 'thrustmaster' && controlsByDevice.apache && isApacheBox(source) &&
       devices.filter(isApacheBox).length === 1) host = 'apache';
   let raw;

@@ -1,4 +1,5 @@
 export const falconPedalName = 'VPC R1-FALCON Pedals';
+export const logitechPedalName = 'Logitech G Pro Flight Rudder Pedals';
 
 // The owner's controller reports exactly "MFD" in Windows Game Controllers.
 export function isApacheBox(device) {
@@ -78,6 +79,29 @@ export function isFalconPedals(device) {
   return /^(?:(?:vpc|virpil)\s+)?r1[-\s]+falcon\s+(?:rudder\s+)?pedals$/i.test(name);
 }
 
+// Logitech kept the Saitek USB identity. A matching product name alone is
+// useful for older layout exports, but never overrides a different USB ID.
+export function isLogitechPedals(device) {
+  const product = typeof device === 'string' ? device : device?.product || device?.name || '';
+  const guid = product.match(/\{([\da-f]{4})([\da-f]{4})-/i);
+  const vid = (device?.vid || guid?.[2] || '').toLowerCase();
+  const pid = (device?.pid || guid?.[1] || '').toLowerCase();
+  if (vid && vid !== '06a3') return false;
+  if (pid) return vid === '06a3' && pid === '0763';
+  const name = product.split('{')[0].trim().replace(/\s+/g, ' ');
+  return /^(?:(?:logitech(?: ?g)?|saitek|mad ?catz) )?pro ?flight rudder pedals(?: \((?:usb|hid)\))?$/i.test(name) ||
+    /^logitech(?: ?g)? flight rudder pedals$/i.test(name);
+}
+
+export function isPedals(device) {
+  return isFalconPedals(device) || isLogitechPedals(device);
+}
+
+export function matchesPedals(device, family) {
+  if (family === 'sol-r') return isLogitechPedals(device);
+  return (family === 'virpil' || family === 'vkb') && isFalconPedals(device);
+}
+
 // A VIRPIL grip can report the name of its base. A vendor ID alone also covers
 // pedals, throttles and panels, so it cannot identify a stick or its hand.
 export function stickFamily(device) {
@@ -88,7 +112,7 @@ export function stickFamily(device) {
   if (vid === '0738' || (!vid && /\bx[- ]?56\b/i.test(name))) return x56Role(device) ? 'x56' : null;
   if (isT16000m(device)) return 'thrustmaster';
   if (isSolR(device)) return 'sol-r';
-  if (isFalconPedals(device) || /\b(?:pedals?|rudder)\b/i.test(name)) return null;
+  if (isPedals(device) || /\b(?:pedals?|rudder)\b/i.test(name)) return null;
   if (vid === '231d' || (!vid && /vkb/i.test(name))) return 'vkb';
   if (vid === '3344' || (!vid && /\b(?:vpc|virpil)\b/i.test(name))) {
     if (/\b(?:throttle|panel|collective)\b/i.test(name)) return null;

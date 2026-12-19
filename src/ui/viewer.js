@@ -3,7 +3,7 @@ import { defaultRig, rigForId, rigProfiles } from '../rig/profiles.mjs';
 import { isApacheBox, isT16000m, stickFamily } from '../rig/device-identity.mjs';
 import { apacheControls, assignApacheInput } from '../rig/apache-box.mjs';
 import { duoSignature, pairDuoProfile, pairWindowsSticks } from '../rig/t16000m-routing.mjs';
-import { ambiguousSolR, buildSheet, isPedalToeAxis, isWheelAxis, liveHand, physicalInput, solRHandHint } from './bindings.mjs';
+import { ambiguousSolR, buildSheet, isPedalToeAxis, isWheelAxis, liveHand, physicalInput, showPedals, solRHandHint, starterForRig } from './bindings.mjs';
 import { actionNames, canLocate, orderedActions, rigLabels } from './rig-labels.mjs';
 import { createMonitor } from './monitor.js';
 import { hasAxisTravel, startLiveInput } from './live-input.mjs';
@@ -46,7 +46,7 @@ try {
     else if (Array.isArray(saved.enabledPedalRigs) && saved.enabledPedalRigs.includes(rig.id))
       setup.pedalVisibility[rig.id] = true;
     const savedAxes = saved.pedalAxesByRig?.[rig.id];
-    if (!rig.devices.pedals || !savedAxes) continue;
+    if (!savedAxes || !rig.controlsByDevice.pedals?.some(control => control.needsCapture)) continue;
     const axes = {};
     for (const toe of ['left-toe', 'right-toe']) {
       if (typeof savedAxes[toe] === 'string' && isPedalToeAxis(savedAxes[toe]) && !Object.values(axes).includes(savedAxes[toe]))
@@ -80,13 +80,10 @@ function boxEnabled() {
   return Boolean(controllerSetup.devices.apache && setup.apachePlacement !== 'off');
 }
 function pedalsEnabled(data = profile) {
-  const pedals = controllerSetup.devices.pedals;
-  if (!pedals) return false;
-  return setup.pedalVisibility[controllerSetup.id] ??
-    (data.source.kind === 'starter' || data.devices.some(pedals.matches) || hardware.some(pedals.matches));
+  return showPedals(controllerSetup, setup.pedalVisibility, hardware, data);
 }
-function currentSheet(source) {
-  return buildSheet(source, controllerSetup.controlsByDevice, { ...setup, pedalsEnabled: pedalsEnabled(source),
+function currentSheet(source, visiblePedals = pedalsEnabled(source)) {
+  return buildSheet(source, controllerSetup.controlsByDevice, { ...setup, pedalsEnabled: visiblePedals,
     pedalAxes: setup.pedalAxesByRig[controllerSetup.id] }, controllerSetup.family);
 }
 function matchesSetupDevice(device) {
@@ -155,6 +152,10 @@ const editSession = createEditSession({
     showWorkspace(open);
     if (open) {
       updatePage('rig');
+    } else if (starterChanged()) {
+      // Closing the editor can also start a save, layout load or rig switch.
+      // Let those actions take priority over deferred plug/unplug changes.
+      setTimeout(() => { if (starterChanged()) void load(layoutChoice); }, 0);
     }
   },
   async onSaved(result) {
@@ -395,7 +396,9 @@ function setNotice() {
   notice.hidden = !text;
 }
 function rebuild() {
-  sheet = currentSheet(editSession.draft || profile);
+  // The draft can declare new slots. Keep it on the same visible devices as
+  // the underlying layout and the desk, including when USB devices change.
+  sheet = currentSheet(editSession.draft || profile, pedalsEnabled());
   controlById = new Map(sheet.map(item => [item.id, item]));
   slotByHost = new Map();
   for (const device of (editSession.draft || profile).devices) {
@@ -709,17 +712,29 @@ function renderDetails() {
   grid.append(title, list);
   target.append(grid);
 }
-function readLayout(id) {
-  const pedalStarter = controllerSetup.devices.pedals?.starterLayout;
-  if (pedalStarter && id === controllerSetup.starterLayout && setup.pedalVisibility[controllerSetup.id] !== false) {
-    return window.viewer.profile(pedalStarter, setup.pedalAxesByRig[controllerSetup.id]);
-  }
-  return window.viewer.profile(id);
+function starterChanged() {
+  return !loading && !sourceError && !editSession.active && profile.source.kind === 'starter' &&
+    profile.source.path !== starterForRig(controllerSetup, setup.pedalVisibility, hardware);
+}
+async function readLayout(id) {
+  const rig = controllerSetup;
+  if (id !== rig.starterLayout || !rig.devices.pedals) return window.viewer.profile(id);
+  const token = requestId;
+  const variant = () => starterForRig(rig, setup.pedalVisibility, hardware);
+  let requested, data;
+  do {
+    requested = variant();
+    const axes = requested === rig.starterLayout ? undefined : setup.pedalAxesByRig[rig.id];
+    data = await window.viewer.profile(requested, axes);
+    // Windows can report a connection change while the starter is loading.
+  } while (token === requestId && requested !== variant());
+  return data;
 }
 async function automaticLayout() {
   const { gamePreset, starterLayout } = controllerSetup;
-  const hasStickLabels = data => currentSheet(data).some(control =>
-    (control.device === 'left' || control.device === 'right') && canLocate(control) && control.rows.length);
+  const hasMappedControls = data => currentSheet(data).some(control =>
+    (control.device === 'left' || control.device === 'right' ||
+      (controllerSetup.family === 'sol-r' && control.device === 'pedals')) && canLocate(control) && control.rows.length);
   let reason;
   let activeSource = null;
   let needsFolder = false;
@@ -727,7 +742,7 @@ async function automaticLayout() {
     const active = await window.viewer.profile('active');
     const paired = controllerSetup.family === 'thrustmaster' ? pairDuoProfile(active, savedDuoHands('active')) : active;
     const unpaired = paired.devices.filter(d => controllerSetup.family === 'thrustmaster' && isT16000m(d) && d.device === 'unknown');
-    if (hasStickLabels(paired) || paired.bindings.some(row => unpaired.some(d => d.slot === row.slot))) {
+    if (hasMappedControls(paired) || paired.bindings.some(row => unpaired.some(d => d.slot === row.slot))) {
       return { id: 'active', data: active };
     }
     activeSource = active.source;
@@ -743,7 +758,7 @@ async function automaticLayout() {
     try {
       if ((await window.viewer.sources()).some(source => source.id === gamePreset)) {
         const data = await window.viewer.profile(gamePreset);
-        if (hasStickLabels(data)) return { id: gamePreset, data, notice: 'Showing a Star Citizen preset. ' + reason, needsFolder, activeSource };
+        if (hasMappedControls(data)) return { id: gamePreset, data, notice: 'Showing a Star Citizen preset. ' + reason, needsFolder, activeSource };
       }
     } catch {
       // The installed preset may have disappeared during a game update. The packaged starter is still available.
@@ -1105,7 +1120,7 @@ function openSettings() {
   if (controllerSetup.family === 'thrustmaster') {
     section(root, 'Thrustmaster sticks').append(assignedButton('Identify sticks…', openDuoSettings, 'text-button'));
   }
-  if (pedalsEnabled()) addAxisSettings(root, 'pedals');
+  if (pedalsEnabled() && controllerSetup.controlsByDevice.pedals.some(c => c.needsCapture)) addAxisSettings(root, 'pedals');
   addUpdateControls(section(root, 'App updates'));
   const about = section(root, 'About HOTAS Uplink');
   about.append(
@@ -1290,8 +1305,8 @@ function controlForInput(mapped) {
   if (mapped.host === 'apache') return boxEnabled() && sheet.find(c => c.device === 'apache' && c.reportedInput === mapped.raw);
   if (mapped.host === 'pedals') {
     if (!pedalsEnabled()) return null;
-    const item = sheet.find(control => control.device === 'pedals' && control.reportedInput === mapped.raw);
-    if (item) return item;
+    return sheet.find(control => control.device === 'pedals' && control.kind === 'axis' &&
+      (control.reportedInput || control.key) === mapped.raw);
   }
   // A wheel identified on this stick takes precedence when an older SEM
   // assignment uses the same logical axis in the saved game layout.
@@ -1313,7 +1328,9 @@ function syncHeldControls() {
 function receiveDevices(devices) {
   const hadPedals = pedalsEnabled();
   hardware = pairWindowsSticks(devices, setup.duoWindows);
-  if (hadPedals !== pedalsEnabled()) {
+  if (starterChanged()) {
+    void load(layoutChoice);
+  } else if (hadPedals !== pedalsEnabled()) {
     stopPractice();
     syncPedalView();
     rebuild();
@@ -1495,7 +1512,12 @@ for (const b of document.querySelectorAll('[data-place]'))
 for (const b of document.querySelectorAll('[data-pedals]'))
   b.onclick = async () => {
     const enable = b.dataset.pedals === 'on';
-    if (!controllerSetup.devices.pedals || enable === pedalsEnabled() || loading || editSession.saving || nextLaunch.writing) return;
+    if (!controllerSetup.devices.pedals || loading || editSession.saving || nextLaunch.writing) return;
+    if (enable === pedalsEnabled()) {
+      setup.pedalVisibility[controllerSetup.id] = enable;
+      rememberSetup();
+      return;
+    }
     const starter = profile.source.kind === 'starter';
     if (starter && editSession.active && !(await editSession.requestClose())) return;
     const id = controllerSetup.id;

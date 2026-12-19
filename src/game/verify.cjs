@@ -1,6 +1,6 @@
 'use strict';
 
-const { stickHand, stickFamily, isApacheBox, isFalconPedals, isT16000m, x56Role, solRHand } = require('../rig/device-identity.mjs');
+const { stickHand, stickFamily, isApacheBox, isFalconPedals, isLogitechPedals, isT16000m, x56Role, solRHand } = require('../rig/device-identity.mjs');
 
 // A game slot is an ordinal. Only a nonempty product record unique in both files
 // identifies a joystick across a reorder; a hand label or the same slot alone cannot.
@@ -14,17 +14,17 @@ function productIndex(profile) {
     if (!Number.isInteger(slot) || slot < 1) continue;
     const product = (attrs.Product || '').trim().replace(/\s+/g, ' ').toLowerCase();
     // A manually created pedal layout knows the model but may lack its Windows GUID.
-    const falcon = isFalconPedals(product);
+    const pedal = isFalconPedals(product) ? 'virpil:r1-falcon' : isLogitechPedals(product) ? 'logitech:pro-flight-rudder' : null;
     // The same role can be recorded by product name or USB ID alone.
     // Each role still has to be unique in both files.
     const x56 = x56Role(product);
     const solR = solRHand(product);
     const role = x56 ? 'x56:' + x56 : solR ? 'sol-r:' + solR : null;
-    const key = falcon ? 'virpil:r1-falcon' : isApacheBox(product) ? 'apache:mfd' : role || product;
+    const key = pedal || (isApacheBox(product) ? 'apache:mfd' : role || product);
     counts.set(key, (counts.get(key) || 0) + 1);
     const hasGuid = /\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}/.test(key);
     if (seenSlots.has(slot)) bySlot.delete(slot);
-    else if (hasGuid || falcon || isApacheBox(product) || role || stickHand(key) !== 'unknown') bySlot.set(slot, key);
+    else if (hasGuid || pedal || isApacheBox(product) || role || stickHand(key) !== 'unknown') bySlot.set(slot, key);
     seenSlots.add(slot);
   }
   return { bySlot, counts };

@@ -1,5 +1,5 @@
 import { normalizeActivationMode } from './binding-gesture.mjs';
-import { falconPedalName, isApacheBox, isFalconPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
+import { falconPedalName, isApacheBox, logitechPedalName, matchesPedals, stickFamily, stickHand } from '../rig/device-identity.mjs';
 import { isPedalToeAxis, primaryLabel } from './bindings.mjs';
 
 const hands = new Set(['left', 'right']);
@@ -27,26 +27,32 @@ function slotOptions(profile) {
 
 function pedalTarget(result, control, profile, slots, capture) {
   const saved = profile?.devices || [];
-  const candidates = saved.filter(d => isFalconPedals(d) && validSlot(d.slot));
+  const fixed = control.family === 'sol-r';
+  const product = fixed ? logitechPedalName : falconPedalName;
+  const matches = device => matchesPedals(device, control.family || 'virpil');
+  const candidates = saved.filter(d => matches(d) && validSlot(d.slot));
   const chosen = slots.pedals || (candidates.length === 1 ? candidates[0].slot : null);
   const slot = Number(chosen);
   const recorded = saved.find(d => d.slot === slot);
   const fail = (reason, extra) => ({ ...result, slotKey: 'pedals', reason, ...extra });
-  if (!validSlot(slot) || (recorded?.product && !isFalconPedals(recorded)) ||
+  if (fixed && candidates.length > 1) return fail('This layout lists multiple Logitech pedal sets. The pedals need a unique game slot.');
+  if (!validSlot(slot) || (recorded?.product && !matches(recorded)) ||
+      (fixed && candidates.length === 1 && slot !== candidates[0].slot) ||
       hands.has(recorded?.device) || [slots.left, slots.right].some(stick => Number(stick) === slot)) {
-    return fail('Choose a separate game joystick slot for the R1-FALCON pedals.', { needsSlot: true });
+    return fail('Choose a separate game joystick slot for the ' + product + '.', { needsSlot: true });
   }
+  if (fixed && !['x', 'y', 'rotz'].includes(control.key)) return fail('Choose a rudder or toe brake axis.');
   const isToe = control.key === 'left-toe' || control.key === 'right-toe';
   const input = controlInput(capture ? capture.raw : isToe ? control.reportedInput : control.key);
-  if ((capture && capture.host !== 'pedals') || (isToe && (!isPedalToeAxis(input) || input === control.otherToeInput))) {
+  if (isToe && ((capture && capture.host !== 'pedals') || !isPedalToeAxis(input) || input === control.otherToeInput)) {
     return fail('Capture this toe brake by moving it on its own.', { slot, needsCapture: true });
   }
-  if (!input || (!isToe && capture && input !== control.key)) {
+  if (!input || (!isToe && capture && (capture.host !== 'pedals' || input !== control.key))) {
     return fail('Move this pedal axis to capture its input.', { slot, needsCapture: true });
   }
   return { ...result, ok: true, host: 'pedals', slotKey: 'pedals', slot, input, assignedRows: control.rows || [],
     reason: 'Pedals · js' + slot + '_' + input + '.',
-    deviceRecord: { slot, device: 'pedals', product: recorded?.product || falconPedalName } };
+    deviceRecord: { slot, device: 'pedals', product: recorded?.product || product } };
 }
 
 /** Resolve a physical control against *game* slots. Windows enumeration order

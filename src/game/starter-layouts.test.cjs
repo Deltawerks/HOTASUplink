@@ -6,9 +6,9 @@ const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
 const { listSources, loadProfile, listActions, saveLayout, applyNextLaunch, verifyLayout } = require('./profile.cjs');
-const { stickFamily } = require('../rig/device-identity.mjs');
+const { stickFamily, logitechPedalName } = require('../rig/device-identity.mjs');
 const { starterDefinitions, definitionsForStarter } = require('./starter-layouts.cjs');
-const { falconStarterId } = require('../rig/falcon-starter.mjs');
+const { falconStarterId, solRPedalStarterId } = require('../rig/falcon-starter.mjs');
 
 async function setup(t, installed = false) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'uplink-starter-'));
@@ -210,6 +210,50 @@ test('Sol-R starter binds both hands in POV mode without relying on virtual whee
   assert.equal(mapped.get('v_shield_raise_level_forward'), 'left:hat1_up');
   assert.equal(mapped.get('v_target_under_reticle'), 'right:button32');
   assert.equal(mapped.get('v_target_cycle_pinned_back'), 'right:hat1_left');
+});
+
+test('Sol-R pedal starter moves roll off the twist and uses fixed toe axes independently of Falcon calibration', async t => {
+  const livePath = await setup(t);
+  const options = { livePath, profilePath: solRPedalStarterId, pedalAxes: { 'left-toe': 'slider2', 'right-toe': 'x' } };
+  const preview = await loadProfile(options);
+  assert.equal(preview.source.pedalAxes, undefined);
+  assert.equal(preview.bindings.length, 36);
+  assert.equal((await listActions(options)).length, 36);
+  assert.equal(preview.devices.find(d => d.slot === 3).product, logitechPedalName);
+  assert.deepEqual(preview.bindings.filter(b => b.action === 'v_roll').map(b => b.device), ['pedals']);
+  const pedals = preview.bindings.filter(b => b.device === 'pedals');
+  assert.deepEqual(Object.fromEntries(pedals.map(b => [b.input, b.action])), {
+    rotz: 'v_roll', x: 'v_move_back', y: 'v_move_forward'
+  });
+  const exportPath = path.join(path.dirname(livePath), 'Sol-R.xml');
+  await saveLayout({ ...options, name: 'Sol-R', exportPath, expectedRevision: preview.source.revision });
+  const xml = await fs.readFile(exportPath, 'utf8');
+  assert.doesNotMatch(xml, /HOTAS UPLINK PEDALS|js1_rotz/);
+  assert.match(xml, /js3_rotz/);
+});
+
+test('Sol-R pedal layout follows Logitech USB identity after a reorder and preserves the other pedals', async t => {
+  const livePath = await setup(t, true);
+  const options = { livePath, profilePath: solRPedalStarterId };
+  const preview = await loadProfile(options);
+  const saved = await saveLayout({ ...options, name: 'Sol Pedals', expectedRevision: preview.source.revision, devices: preview.devices });
+  const reopened = await loadProfile({ livePath, profilePath: saved.path });
+  assert.deepEqual(reopened.bindings, preview.bindings);
+  const file = path.join(livePath, 'USER/Client/0/Profiles/default/actionmaps.xml');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const active = '<ActionMaps profileName="Pilot"><options type="joystick" instance="1" Product="VPC R1-FALCON Pedals"/>' +
+    '<options type="joystick" instance="2" Product="Sol-R [R] Flightstick"/><options type="joystick" instance="3" Product="Sol-R [L] Flightstick"/>' +
+    '<options type="joystick" instance="4" Product="Rudder {076306A3-0000-0000-0000-504944564944}"/>' +
+    '<actionmap name="vehicle_driver"><action name="v_move_back"><rebind input="kb1_s"/><rebind input="js1_y"/><addbind input="js4_y"/></action></actionmap></ActionMaps>';
+  await fs.writeFile(file, active);
+  const request = { livePath, profilePath: saved.path, expectedRevision: saved.revision, scope: { family: 'sol-r', pedals: true } };
+  const review = await verifyLayout(request);
+  assert.ok(review.reviewId, review.selectionIssue || review.message);
+  assert.deepEqual(review.differences.find(b => b.action === 'v_roll').saved.map(b => b.targetSlot), [4]);
+  await applyNextLaunch({ ...request, expectedActiveRevision: review.activeRevision }, async () => {});
+  const applied = await fs.readFile(file, 'utf8');
+  for (const input of ['kb1_s', 'js1_y', 'js4_rotz', 'js4_x', 'js4_y']) assert.ok(applied.includes(input), input);
+  assert.equal((await verifyLayout(request)).status, 'match');
 });
 
 test('pedal starter includes rudder and only identified toe axes, isolated from the two-stick starter', async t => {

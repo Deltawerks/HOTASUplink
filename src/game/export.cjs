@@ -8,7 +8,7 @@ const { lockProfile, readProfileFile } = require('./active-files.cjs');
 const { isJoystickBinding, occupied, defaultJoystickRows, canonicalJoystickRows } = require('./joystick-bindings.cjs');
 const { normalizeActivationMode } = require('../ui/binding-gesture.mjs');
 const { isPedalToeAxis } = require('../ui/bindings.mjs');
-const { stickFamily, isStickFamily, isApacheBox, isFalconPedals } = require('../rig/device-identity.mjs');
+const { stickFamily, isStickFamily, isApacheBox, isFalconPedals, isLogitechPedals, isPedals } = require('../rig/device-identity.mjs');
 
 const element = (tag, attrs = {}) => ({ tag, attrs, children: [] });
 const side = value => value === 'left' || value === 'right';
@@ -126,6 +126,12 @@ function prepareProfile(profile, name) {
   return { root, header };
 }
 
+function routeFamily(device) {
+  if (isLogitechPedals(device)) return 'sol-r';
+  if (isFalconPedals(device)) return 'virpil';
+  return stickFamily(device);
+}
+
 function declareDevice(root, registry, route, deviceRole) {
   if (!validSlot(route.slot) || !routable(route.device)) throw new Error('Choose a controller and game slot before saving.');
   const existing = registry.get(route.slot);
@@ -138,8 +144,8 @@ function declareDevice(root, registry, route, deviceRole) {
   if (route.device === 'apache' && !isApacheBox(existing?.product || route.product)) {
     throw new Error('Choose the game slot for the Apache Button Box (MFD).');
   }
-  if (route.device === 'pedals' && !(isFalconPedals(existing) || isFalconPedals(route.product))) {
-    throw new Error('Choose the game slot for the VPC R1-FALCON pedals.');
+  if (route.device === 'pedals' && !isPedals(existing?.product || route.product)) {
+    throw new Error('Choose the game slot for the Logitech Pro Flight or VPC R1-FALCON pedals.');
   }
   if (existing && routable(existing.device)) return;
   const product = existing?.product || route.product || '';
@@ -241,7 +247,7 @@ function applyEdit(root, def, edit, registry, deviceRole, originalSlots) {
   selected.provenanceComment = '';
   if (physical === 'sem' || physical === 'pedals') {
     const key = edit.physicalKey ?? previousHint.physicalKey ?? '';
-    if (physical === 'pedals' && (registry.get(slot)?.device !== 'pedals' || !isPedalToeAxis(edit.input))) {
+    if (physical === 'pedals' && (!isFalconPedals(registry.get(slot)) || !isPedalToeAxis(edit.input))) {
       throw new Error('Choose a toe brake axis on the R1-FALCON pedals.');
     }
     selected.provenanceComment = physicalHintComment(def.context, def.action, attrs, physical, key);
@@ -365,9 +371,9 @@ async function writeLayout({ livePath, name, profile, blank, devices = [], edits
   }
   for (const route of devices) {
     const saved = registry.get(route.slot);
-    const productFamily = isFalconPedals(route.product) ? 'virpil' : stickFamily(route.product);
+    const productFamily = routeFamily(route.product);
     const family = route.family ?? productFamily;
-    const savedFamily = isFalconPedals(saved) ? 'virpil' : stickFamily(saved);
+    const savedFamily = routeFamily(saved);
     if (family && (
       !isStickFamily(family) ||
       (route.product && productFamily !== family) ||

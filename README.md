@@ -10,7 +10,7 @@ Choose your controller setup in the app. Each includes a starter layout you can 
 - **VKB Gladiator EVO right stick and left Omni-Throttle**, with optional GNX SEM
 - **VIRPIL VPC Constellation ALPHA Prime pair** on MT-50CM3 bases, with optional R1-FALCON pedals
 - **Logitech / Saitek X56 Rhino HOTAS** with a left split throttle and right flight stick
-- **Thrustmaster Sol-R 2 HOSAS Space Sim Duo** with left and right flight sticks
+- **Thrustmaster Sol-R 2 HOSAS Space Sim Duo** with optional Logitech G Pro Flight Rudder Pedals
 
 The screenshot shows the VKB setup with example bindings.
 
@@ -34,7 +34,7 @@ Uplink checks the RSI Launcher’s recent LIVE launches to find your installatio
 | VIRPIL ALPHA Prime | The bundled VIRPIL starter. Star Citizen LIVE build 4.10.201.48085 has no factory layout for this pair. |
 | Thrustmaster T.16000M FCS Space Sim Duo | The installed **Thrustmaster T.16000M Dual** preset. The bundled Duo flight starter is available offline. |
 | Logitech / Saitek X56 Rhino HOTAS | The bundled X56 flight starter. The stick handles yaw, pitch and roll. The right throttle lever controls forward and reverse thrust. The throttle ministick handles lateral and vertical strafe. |
-| Thrustmaster Sol-R 2 HOSAS Space Sim Duo | The bundled Sol-R starter uses the left stick for strafing and thrust, the right for yaw, pitch and roll, and the outer hats for shields and targeting. |
+| Thrustmaster Sol-R 2 HOSAS Space Sim Duo | The left stick controls strafing and thrust. The right controls yaw and pitch. Roll uses the right twist or the optional Logitech rudder. The outer hats control shields and targeting. |
 
 The top bar identifies the layout you are viewing. HOTAS Uplink starters are example flight bindings created by DeltaWerks. You can explore each setup before you plug in a controller or install the game. To see your own bindings for a nonstandard installation, click **Choose LIVE folder…** and select the folder containing `Data.p4k`.
 
@@ -53,6 +53,7 @@ If the bindings look unfamiliar, open **Profile details** to see which installat
 - Switch setups with **Controllers** in the top bar. In **Desk view**, **Left** and **Right** focus on one stick in a dual-stick setup.
 - The VIRPIL button numbers follow the left and right **VPC ALPHA Prime** grip diagrams. A custom firmware configuration can report different numbers. Use **Input monitor** to check them.
 - The VIRPIL starter shows the **R1-FALCON pedals** on first view. Sliding the pedals controls ship **Roll**. For ground vehicles, the starter suggests **Drive backward** on the left footplate and **Drive forward** on the right. Connect the pedals and identify each footplate under **Settings → Toe brake axes** to include its binding when you save. You can switch the pedals **Off** for a sticks-only starter. Uplink remembers your choice.
+- With **Sol-R 2 HOSAS Duo**, switch **Logitech G Pro Flight Rudder Pedals** **On** or **Off** below the 3D view. Uplink shows them automatically when it detects the pedals or finds them in your game layout. Once you choose, Uplink remembers your setting. Select **Pedals** to see each axis. In the starter, sliding the pedals controls **Roll** and the left and right toe brakes control **Drive backward** and **Drive forward**. Switching them off returns starter roll to the right twist. The toggle leaves your game files untouched.
 - The viewer opens in **Quick view** on first launch. Each short action label stays pinned beside its control as you rotate the model. Click a label to see its directions, gestures and game contexts. Choose **Edit** beside an input to change it.
 - The grip label shows each bound stick axis at normal zoom. When the same axis controls both ship and ground movement, it shows the **Flight** and **Ground** assignments together. Click the axis for its other contexts.
 - Point at a control and scroll to zoom there. Hat switches show their hardware names in the desk overview. As you zoom in, the visible five-way hats unfold together. Zoom closer for the eight-way POV hats. On either VIRPIL grip, the ministick, side rocker, thumb hat, and scroll wheel also show each input, including unassigned ones. Click an input to inspect or edit its binding, or zoom out to fold the groups.
@@ -98,7 +99,7 @@ With Star Citizen closed, open the layout picker and select a **Saved layout** o
 
 Apply matches the selected setup's controllers to the active game profile, including when their joystick slot numbers differ. It replaces bindings for the represented sticks. Apply preserves the active keyboard, mouse, unrelated controllers and joystick calibration. If a device cannot be identified, the app explains which match it needs.
 
-- **Apache Button Box and R1-FALCON pedals** have separate slots. Switch the accessory off to leave its bindings alone. With it on, Apply and **Check active bindings** include assignments in the layout, even if you explicitly removed the last one in Uplink. A sticks-only preset leaves the accessory alone.
+- **Apache Button Box**, **R1-FALCON pedals** and **Logitech G Pro Flight Rudder Pedals** have separate slots. Switch the accessory off to leave its bindings alone. With it on, Apply and **Check active bindings** include assignments in the layout, even if you explicitly removed the last one in Uplink. A sticks-only preset leaves the accessory alone.
 - **VKB SEM** can share a joystick slot with a stick. Applying a preset to that stick replaces the shared SEM bindings too, even when the module is hidden.
 
 To switch back, close the game, open the layout picker, and choose **Restore previous bindings…** under **Binding backup**. Choose the backup you want and confirm. Restoring brings back all control settings in that snapshot, including keyboard and mouse settings.

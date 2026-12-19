@@ -765,6 +765,28 @@ test('Sol-R edits follow each hand after a reorder and leave other Thrustmaster 
   assert.equal(await fs.readFile(active, 'utf8'), duplicate);
 });
 
+test('Sol-R editor adds a Logitech pedal slot alongside Falcon and reopens its fixed toe axis', async t => {
+  const { livePath, put } = await fixture(t);
+  await put('user/client/0/Profiles/default/actionmaps.xml', '<ActionMaps>' +
+    '<options type="joystick" instance="1" Product="' + solRight + '"/>' +
+    '<options type="joystick" instance="2" Product="VPC R1-FALCON Pedals"/>' +
+    '<actionmap name="flight"><action name="clear"><rebind input="js2_z"/></action></actionmap></ActionMaps>');
+  const profile = await loadProfile({ livePath });
+  const control = { device: 'pedals', key: 'x', family: 'sol-r', rows: [] };
+  assert.equal(resolveTarget({ profile, control, slots: { pedals: 2 } }).ok, false);
+  const target = resolveTarget({ profile, control, slots: { pedals: 4 } });
+  assert.equal(target.ok, true, target.reason);
+  const { edits } = previewEdit({ profile, target, action: { context: 'flight', action: 'pitch' } });
+  const devices = draftDevices(profile, edits);
+  const options = { livePath, name: 'SolToes', devices, edits: saveEdits(edits) };
+  await assert.rejects(saveLayout({ ...options, devices: [{ ...devices[0], family: 'virpil' }] }), /same joystick family/);
+  const saved = await saveLayout(options);
+  const reopened = await loadProfile({ livePath, profilePath: saved.path });
+  assert.equal(resolveTarget({ profile: reopened, control }).slot, 4);
+  const pedals = reopened.bindings.filter(b => b.device === 'pedals');
+  assert.deepEqual(pedals.map(b => [b.slot, b.input, b.physicalKey]).sort(), [[2, 'z', undefined], [4, 'x', undefined]]);
+});
+
 test('Sol-R manual hands survive named copies of generic and portable slots', async t => {
   const { livePath } = await fixture(t);
   const devices = [{ slot: 1, device: 'right', product: 'Sol-R Flightstick' },

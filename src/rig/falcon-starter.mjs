@@ -1,4 +1,5 @@
 export const falconStarterId = 'starter:virpil-pedals';
+export const solRPedalStarterId = 'starter:sol-r-pedals';
 
 export const falconStarterActions = {
   z: { context: 'spaceship_movement', action: 'v_roll', label: 'Roll' },

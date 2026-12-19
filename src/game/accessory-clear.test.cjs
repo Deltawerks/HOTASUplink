@@ -11,6 +11,7 @@ const { readXml } = require('./xml.cjs');
 const closed = async () => {};
 const rigs = [
   { stick: 'T.16000M R', accessory: 'MFD', input: 'button7', scope: { family: 'thrustmaster', pedals: false, apache: true } },
+  { stick: 'Sol-R [R] Flightstick', accessory: 'Saitek Pro Flight Rudder Pedals', input: 'rotz', scope: { family: 'sol-r', pedals: true } },
   { stick: 'VPC Alpha R', accessory: 'VPC R1-FALCON Pedals', input: 'z', scope: { family: 'virpil', pedals: true } }
 ];
 

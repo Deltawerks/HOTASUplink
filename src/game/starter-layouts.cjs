@@ -1,8 +1,8 @@
 'use strict';
 
 const { hostHint, physicalHintComment } = require('./export.cjs');
-const { falconPedalName } = require('../rig/device-identity.mjs');
-const { falconStarterActions, falconStarterId, canonicalToeAxis } = require('../rig/falcon-starter.mjs');
+const { falconPedalName, logitechPedalName } = require('../rig/device-identity.mjs');
+const { falconStarterActions, falconStarterId, solRPedalStarterId, canonicalToeAxis } = require('../rig/falcon-starter.mjs');
 
 // Original HOTAS Uplink flight bindings. Numbers denote DirectInput buttons.
 // The action IDs and activation modes were checked against Star Citizen 4.10.
@@ -68,6 +68,7 @@ const starters = {
   'starter:t16000m-duo': { kind: 'starter', path: 'starter:t16000m-duo', manufacturer: 'Thrustmaster', name: 'Thrustmaster T.16000M Duo flight starter' },
   'starter:x56': { kind: 'starter', path: 'starter:x56', family: 'x56', manufacturer: 'Logitech', name: 'Logitech / Saitek X56 flight starter' },
   'starter:sol-r': { kind: 'starter', path: 'starter:sol-r', family: 'sol-r', manufacturer: 'Thrustmaster', name: 'Thrustmaster Sol-R 2 Duo flight starter' },
+  [solRPedalStarterId]: { kind: 'starter', path: solRPedalStarterId, family: 'sol-r', manufacturer: 'Thrustmaster', name: 'Thrustmaster Sol-R 2 Duo + Logitech G Pro Flight Rudder Pedals' },
   [falconStarterId]: { kind: 'starter', path: falconStarterId, manufacturer: 'VIRPIL', name: 'VIRPIL ALPHA Prime + R1-FALCON flight starter' }
 };
 
@@ -91,8 +92,12 @@ for (const { context, action, label } of Object.values(falconStarterActions)) {
   }
 }
 
+function isPedalStarter(path) {
+  return path === falconStarterId || path === solRPedalStarterId;
+}
+
 function definitionsForStarter(path) {
-  return path === falconStarterId ? pedalStarterDefinitions : starterDefinitions;
+  return isPedalStarter(path) ? pedalStarterDefinitions : starterDefinitions;
 }
 
 function validatedPedalAxes(raw) {
@@ -108,6 +113,7 @@ function validatedPedalAxes(raw) {
 
 function createStarterProfile(source, installedDefinitions) {
   const family = source.family || source.manufacturer.toLowerCase();
+  const logitech = source.path === solRPedalStarterId;
   const profile = { tag: 'ActionMaps', attrs: { profileName: source.name }, children: [] };
   const groups = new Map();
   const actions = new Map();
@@ -139,18 +145,22 @@ function createStarterProfile(source, installedDefinitions) {
     const inputColumn = { vkb: 4, virpil: 5, thrustmaster: 6, x56: 7, 'sol-r': 8 }[family];
     for (const row of rows) {
       const [context, action] = row;
+      if (logitech && action === 'v_roll') continue;
       const key = row[inputColumn];
       const input = typeof key === 'number' ? 'button' + key : key;
       bind(context, action, 'js' + (device === 'right' ? 1 : 2) + '_' + input);
     }
   }
-  if (source.path === falconStarterId) {
-    profile.children.push({ tag: 'options', attrs: { type: 'joystick', instance: '3', Product: falconPedalName }, children: [] });
+  if (isPedalStarter(source.path)) {
+    const Product = logitech ? logitechPedalName : falconPedalName;
+    profile.children.push({ tag: 'options', attrs: { type: 'joystick', instance: '3', Product }, children: [] });
     const main = falconStarterActions.z;
-    bind(main.context, main.action, 'js3_z');
-    for (const [toe, axis] of Object.entries(source.pedalAxes)) {
+    bind(main.context, main.action, logitech ? 'js3_rotz' : 'js3_z');
+    // Logitech toe axes are fixed. Only Falcon needs calibration metadata.
+    const axes = logitech ? { 'left-toe': 'x', 'right-toe': 'y' } : source.pedalAxes;
+    for (const [toe, axis] of Object.entries(axes)) {
       const { context, action } = falconStarterActions[toe];
-      bind(context, action, 'js3_' + axis, toe);
+      bind(context, action, 'js3_' + axis, logitech ? undefined : toe);
     }
   }
   // A game export inherits generic joystick bindings for any unspecified action.
@@ -163,4 +173,4 @@ function createStarterProfile(source, installedDefinitions) {
   return profile;
 }
 
-module.exports = { starters, starterDefinitions, definitionsForStarter, validatedPedalAxes, createStarterProfile };
+module.exports = { starters, starterDefinitions, isPedalStarter, definitionsForStarter, validatedPedalAxes, createStarterProfile };

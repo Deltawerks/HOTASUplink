@@ -1,6 +1,8 @@
 import { modelAssetsByRig, solRDuoId } from './model-assets.mjs';
 import { createSchematic } from './schematic.js';
 import { solRControlsByDevice } from './sol-r-controls.mjs';
+import { isLogitechPedals, logitechPedalName } from './device-identity.mjs';
+import { solRPedalStarterId } from './falcon-starter.mjs';
 
 // +Z faces the pilot. Only the lower grip button changes sides. The hand
 // switch on the base changes the POV function, not the physical hat positions.
@@ -29,8 +31,15 @@ for (const [z, row] of [[-.107, [5,6,17,16]], [.082, [7,8,19,18]]]) {
   });
 }
 
-const anchors = { left: {}, right: {} };
-const surfaceNormals = { left: {}, right: {} };
+const anchors = {
+  left: {}, right: {},
+  // Mark the sliding assembly below the mechanical tension dial.
+  pedals: { rudder: [0,-.3143,-.1834], 'left-toe': [-.5795,.3893,-.4423], 'right-toe': [.5795,.389,-.4423] },
+};
+const surfaceNormals = {
+  left: {}, right: {},
+  pedals: { rudder: [0,1,.01], 'left-toe': [0,.70,.71], 'right-toe': [0,.70,.71] },
+};
 for (const hand of ['left', 'right']) {
   const sign = hand === 'left' ? 1 : -1;
   anchors[hand].pinky = [sign*.1065, -.0527, -.0346];
@@ -43,6 +52,24 @@ for (const hand of ['left', 'right']) {
 
 function buildSchematic(hand, { append, housing, box, disk, control }) {
   const shell = 0xabb8c8, cap = 0x253447, orange = 0xff8020, trim = 0x259fba;
+  if (hand === 'pedals') {
+    append(box(1.68,.14,.78).translate(0,-.47,-.55),cap);
+    append(box(.54,.10,.68).translate(0,-.366,-.476),shell);
+    append(disk(.21,.121).translate(0,-.254,-.478),cap);
+    append(disk(.184,.035).translate(0,-.184,-.478),shell);
+    append(box(1.19,.09,.14).translate(0,-.316,-.226),cap);
+    for (const x of [-.58,.58]) {
+      append(box(.54,.14,1.88).translate(x,-.47,0),cap);
+      append(box(.27,.33,.35).translate(x,-.24,-.22),cap);
+      append(box(.46,.10,.32).rotateX(.41).translate(x,-.13,.05),cap);
+      append(box(.28,.12,.68).rotateX(-.785).translate(x,.12,-.26),cap);
+      append(box(.46,.12,.31).rotateX(-.785).translate(x,.389,-.527),cap);
+      for (const y of [.395,.435,.475]) {
+        append(box(.34,.015,.022).rotateX(-.785).translate(x,y,-y-.045),trim);
+      }
+    }
+    return;
+  }
   const side = hand === 'right' ? 1 : -1;
   append(housing([[-.946,0,0,.64,.66],[-.883,0,0,.69,.70],[-.679,0,0,.69,.70],
     [-.609,0,0,.658,.664]]), shell);
@@ -83,9 +110,23 @@ export const solRDuo = {
   devices: {
     left: { ...device('left'), mirrorOf: 'right', mirrorNode: 'Grip' },
     right: device('right'),
+    pedals: { name: logitechPedalName, code: 'Pedals', focus: 'Pedals', prefix: 'Pedals', matches: isLogitechPedals,
+      starterLayout: solRPedalStarterId, model: modelAssetsByRig[solRDuoId].pedals, scale: .92,
+      bounds: [[-.866,-.542,-.952],[.865,.544,.952]] },
   },
-  controlsByDevice: solRControlsByDevice, anchors, surfaceNormals,
-  deskPositions: () => ({ left: [-.94,0], right: [.94,0] }),
+  controlsByDevice: {
+    ...solRControlsByDevice,
+    pedals: [
+      { device: 'pedals', key: 'rotz', kind: 'axis', group: 'rudder', label: 'Rudder axis', prompt: 'Slide the rudder pedals' },
+      { device: 'pedals', key: 'x', kind: 'axis', group: 'left-toe', label: 'Left toe brake' },
+      { device: 'pedals', key: 'y', kind: 'axis', group: 'right-toe', label: 'Right toe brake' },
+    ],
+  },
+  anchors, surfaceNormals,
+  deskPositions(_placement, pedals) {
+    if (pedals) return { left: [-1.96,-.29], right: [1.96,-.29], pedals: [0,1.05] };
+    return { left: [-.94,0], right: [.94,0] };
+  },
   markerFacing: (hand, group) => surfaceNormals[hand][group],
   createFallback: hand => createSchematic(hand, { anchors, surfaceNormals, build: buildSchematic }),
 };
