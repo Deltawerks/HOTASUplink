@@ -17,17 +17,17 @@ Electron includes Blink/WebKit code under the [GNU Library GPL v2](LICENSE-Libra
 
 | FFmpeg library | Build | SHA-256 |
 | --- | --- | --- |
-| 0.11.0 and 0.11.1 `runtime/ffmpeg.dll` | Official Electron 45.4.1 Chromium-brand Windows x64 DLL, without FFmpeg AAC or H.264 decoders | `fbe405ba67346a5a6cd131aba8a4821720eb03c55b5c98cdb6e70caadd264c2e` |
+| 0.11.0 through 0.11.2 `runtime/ffmpeg.dll` | Official Electron 45.4.1 Chromium-brand Windows x64 DLL, without FFmpeg AAC or H.264 decoders | `fbe405ba67346a5a6cd131aba8a4821720eb03c55b5c98cdb6e70caadd264c2e` |
 | Earlier `ffmpeg.dll` | Original Electron 45.4.1 Windows x64 runtime DLL | `f77b7b9c729184323cf4b61f60ab71b77f5eb96cb1aa18cc1a583d10d65a8bc3` |
 
 Both official DLLs use the same patched library sources with different settings. The component archive supplies Blink and other covered sources, notices, patch queues and build instructions. Rebuilding Electron with modified Blink also requires the Chromium build tree and its dependencies. The component archive alone does not contain a complete host or relinkable object files.
 
-Download the two source archives in the **Assets** section of the [0.11.1 release](https://github.com/Deltawerks/HOTASUplink/releases/tag/v0.11.1) without an account. These are also for recipients of earlier HOTAS Uplink versions using that same runtime. Both archives are separate from GitHub’s automatic repository archives.
+Download the two source archives in the **Assets** section of the [0.11.2 release](https://github.com/Deltawerks/HOTASUplink/releases/tag/v0.11.2) without an account. These are also for recipients of earlier HOTAS Uplink versions using that same runtime. Both archives are separate from GitHub’s automatic repository archives.
 
-- [FFmpeg, patches, build instructions and related library sources](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.1/FFmpeg-electron-45.4.1-win32-x64-both-sources.zip)
-- [Other covered components including Mozilla Public License 2.0 files](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.1/Electron-45.4.1-Chromium-156.0.8078.100-component-sources.zip)
+- [FFmpeg, patches, build instructions and related library sources](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.2/FFmpeg-electron-45.4.1-win32-x64-both-sources.zip)
+- [Other covered components including Mozilla Public License 2.0 files](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.2/Electron-45.4.1-Chromium-156.0.8078.100-component-sources.zip)
 
-**To use a modified runtime** with 0.11.0 or 0.11.1, extract a fresh Windows release ZIP. To replace FFmpeg, put a compatible DLL in `runtime` beside `electron.exe`. To replace the whole host, use a compatible build in `runtime` or set `HOTAS_UPLINK_ELECTRON` to your trusted build's absolute path to `electron.exe`. You can also pass the full path to `resources/app` as the first argument to that executable. The bytecode requires compatible Windows x64 V8 versions, flags and snapshots. The launcher accepts compatible local replacements without a signature or hash restriction. For an earlier fully bundled release, use its own copy of `ffmpeg.dll` beside the **inner** HOTAS Uplink.exe or copy its `resources/app` directory to a separately rebuilt compatible host. Disable app updates when testing a particular build. The [license](LICENSE) preserves applicable modification, relinking and debugging rights.
+**To use a modified runtime** with 0.11.0 through 0.11.2, extract a fresh Windows release ZIP. To replace FFmpeg, put a compatible DLL in `runtime` beside `electron.exe`. To replace the whole host, use a compatible build in `runtime` or set `HOTAS_UPLINK_ELECTRON` to your trusted build's absolute path to `electron.exe`. You can also pass the full path to `resources/app` as the first argument to that executable. The bytecode requires compatible Windows x64 V8 versions, flags and snapshots. The launcher accepts compatible local replacements without a signature or hash restriction. For an earlier fully bundled release, use its own copy of `ffmpeg.dll` beside the **inner** HOTAS Uplink.exe or copy its `resources/app` directory to a separately rebuilt compatible host. Disable app updates when testing a particular build. The [license](LICENSE) preserves applicable modification, relinking and debugging rights.
 
 The Barlow fonts are copyright 2017 The Barlow Project Authors. Three.js is bundled with the viewer. Its MIT terms are included separately. The Mapbox notice below also applies to earlier Windows downloads containing Earcut.
 
@@ -57,7 +57,7 @@ THIS SOFTWARE.
 
 HOTAS Uplink is an unofficial, independent DeltaWerks tool for the Star Citizen community. Product names and marks identify compatible hardware and software. Their owners retain their rights. No manufacturer or game publisher endorsement is implied.
 
-The detailed controllers were generated using [Meshy](https://www.meshy.ai/) from photographs supplied for this app and adapted by DeltaWerks. They include the VKB sticks and SEM, VIRPIL ALPHA Prime sticks, Thrustmaster T.16000M sticks, Apache Button Box and X56 stick and throttle. Edits include optimization, clean-up and left-hand adaptations. The Sol-R pair and both pedal sets use interactive diagrams. Input photographs are excluded.
+The detailed controllers were generated using [Meshy](https://www.meshy.ai/) from photographic references and adapted by DeltaWerks. They include the VKB sticks and SEM, VIRPIL ALPHA Prime sticks, Thrustmaster T.16000M sticks, Apache Button Box, X56 stick and throttle, Thrustmaster SOL-R 2 Duo, Logitech G Pro Flight Rudder Pedals and VIRPIL R1-FALCON pedals. Edits include optimization, clean-up and left-hand adaptations. Input photographs are excluded.
 
 Logitech, Logi and their logos are trademarks or registered trademarks of Logitech Europe S.A. and its affiliates in the US and elsewhere. All other marks belong to their owners.
 

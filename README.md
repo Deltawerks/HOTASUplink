@@ -10,7 +10,7 @@ You can also get the **Windows ZIP** from [GitHub Releases](https://github.com/D
 
 **Free to use for any purpose from 0.11.0.** You can use it at work, make videos and stream it. Share this page and your own layouts. The [licence](LICENSE) reserves the application source and prohibits redistributing copies, selling access and making or selling derivatives. Earlier grants, third-party rights and required library permissions remain in effect.
 
-The app includes Electron, which uses [FFmpeg](https://ffmpeg.org/) under [LGPL 2.1 or later](LICENSE-LGPL-2.1.txt). [Download the matching FFmpeg source](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.1/FFmpeg-electron-45.4.1-win32-x64-both-sources.zip) and [other covered sources](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.1/Electron-45.4.1-Chromium-156.0.8078.100-component-sources.zip) free from our release. Electron includes Blink/WebKit library code under GNU Library GPL v2 and GNU Lesser GPL v2.1. See [third-party notices](ASSET-NOTICES.md) for details. GitHub’s automatic “Source code” links contain this downloads page and its Windows payload.
+The app includes Electron, which uses [FFmpeg](https://ffmpeg.org/) under [LGPL 2.1 or later](LICENSE-LGPL-2.1.txt). [Download the matching FFmpeg source](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.2/FFmpeg-electron-45.4.1-win32-x64-both-sources.zip) and [other covered sources](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.2/Electron-45.4.1-Chromium-156.0.8078.100-component-sources.zip) free from our release. Electron includes Blink/WebKit library code under GNU Library GPL v2 and GNU Lesser GPL v2.1. See [third-party notices](ASSET-NOTICES.md) for details. GitHub’s automatic “Source code” links contain this downloads page and its Windows payload.
 
 The third-party source archives are optional for developers. See [library replacement instructions](ASSET-NOTICES.md) for custom builds.
 
@@ -24,7 +24,7 @@ Choose your controller setup in the app. Each includes a starter layout you can 
 - **Logitech / Saitek X56 Rhino HOTAS** with a left split throttle and right flight stick
 - **Thrustmaster Sol-R 2 HOSAS Space Sim Duo** with optional Logitech G Pro Flight Rudder Pedals
 
-The Sol-R and both sets of pedals use interactive 3D diagrams. Other devices use detailed models. The screenshot shows the VKB setup with example bindings.
+All supported controllers have detailed 3D models, including both SOL-R 2 sticks and both optional pedal sets. The screenshot shows the VKB setup with example bindings.
 
 ![Desk view showing an example two-stick layout, the SEM module, and labels attached to their controls](docs/desk-view.png)
 
