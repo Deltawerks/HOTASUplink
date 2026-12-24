@@ -1,0 +1,92 @@
+HOTAS Uplink Licence
+Version 1, December 2026
+
+Copyright (c) 2026 DeltaWerks LLC. All rights reserved.
+
+HOTAS Uplink is free to use for any purpose. Please share the official
+download link. The application source remains private.
+
+"DeltaWerks" means DeltaWerks LLC. "HOTAS Uplink" means the Windows
+application, its controller models and its documentation, to the extent
+DeltaWerks has the right to license them. Official downloads include the
+Windows releases and packaged downloads DeltaWerks publishes at
+https://github.com/Deltawerks/HOTASUplink.
+
+PART 1. VERSION 0.11.0 AND LATER
+
+1. Free use. You may download, install and run HOTAS Uplink on any number
+   of devices, for any purpose and at no charge. You may show it in
+   screenshots, videos and streams. You may create, export and share
+   your own control layouts.
+
+2. Sharing. Send people the official download link. You may not distribute
+   copies of HOTAS Uplink yourself.
+
+3. No sale. You may not sell, rent, lease or sublicense HOTAS Uplink,
+   charge for copies or access, or sell any product or service made from
+   it or incorporating any part of it.
+
+4. Source and derived works. This licence does not grant access to or a
+   licence to the application source code. You may not modify, adapt,
+   translate, decompile, disassemble or reverse engineer HOTAS Uplink,
+   or make or distribute modified or derived versions. Sections 6 and
+   Part 2 take priority over these restrictions. Nothing here limits
+   rights that applicable law does not allow us to restrict.
+
+5. Names. You may use the names and logos of HOTAS Uplink and DeltaWerks
+   to identify the software and its origin truthfully. No other right
+   to the names or logos is granted.
+
+6. Separate rights. Third-party software, fonts and separately licensed
+   assets retain their own terms and rights, including any rights to
+   modify, redistribute or sell them. See ASSET-NOTICES.md and the
+   component licences in the download. Electron includes Blink/WebKit
+   code under the GNU Library GPL v2 and GNU Lesser GPL v2.1 and uses
+   FFmpeg (copyright the FFmpeg developers) under LGPL 2.1 or later.
+   See LICENSE-Library-GPL-2.txt and LICENSE-LGPL-2.1.txt.
+
+   For this and earlier versions, DeltaWerks expressly permits modification
+   of the work for your own use, replacement and relinking of covered
+   libraries with compatible modified versions, and reverse engineering
+   to debug such modifications to the extent required by the applicable
+   library licences. All corresponding source rights are preserved.
+   These permissions override conflicting terms in any DeltaWerks licence.
+
+7. Ending. Your rights under Part 1 end if you break its terms. DeltaWerks
+   may stop offering the application or updates at any time. This does
+   not end separate rights or obligations under component licences.
+
+8. No warranty. HOTAS UPLINK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+   KIND, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE EXTENT
+   THE LAW ALLOWS, DELTAWERKS IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR
+   OTHER LIABILITY ARISING FROM HOTAS UPLINK OR ITS USE.
+
+HOTAS Uplink is an independent fan project. Roberts Space Industries and
+Cloud Imperium Games do not endorse or support it.
+
+Questions can be posted at https://github.com/Deltawerks/HOTASUplink/issues
+
+PART 2. EARLIER GRANTS
+
+Part 1 applies prospectively from version 0.11.0, including documentation
+published with it and later versions. Nothing here revokes or narrows an
+earlier grant for the material it covered, including previously published
+source code, models and documentation. Keep the applicable terms and notices.
+The original terms are included as Prior-PolyForm-Noncommercial-1.0.0.txt
+and Prior-PolyForm-Strict-1.0.0.txt.
+
+The original 0.4.0 material (including the three VKB models) was offered
+under PolyForm Noncommercial 1.0.0. Its permissions for noncommercial
+modification and distribution remain subject to its terms.
+https://polyformproject.org/licenses/noncommercial/1.0.0
+Required Notice: Copyright 2026 DeltaWerks.
+
+Versions 0.4.1 through 0.10.1 were offered under PolyForm Strict 1.0.0.
+Those grants remain in effect for that material.
+https://polyformproject.org/licenses/strict/1.0.0
+
+Earlier grants do not extend to new material solely because it is packaged
+with earlier material. Any separate rights in models and their inputs remain
+in effect. The additional library permissions in section 6 also apply to
+older downloads.
