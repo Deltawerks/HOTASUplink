@@ -4,13 +4,13 @@ Configure your flight controls in 3D and apply your bindings to Star Citizen. HO
 
 **On Windows, click the green Code button → Download ZIP.** Choose **Extract All**, open the extracted **HOTASUplink-main** folder, and double-click **HOTAS Uplink.exe**. The Windows x64 ZIP includes the runtime and works offline from the first launch. No installer or second download is needed.
 
-You can also get the **Windows ZIP** from [GitHub Releases](https://github.com/Deltawerks/HOTASUplink/releases/latest). Choose the asset ending in `-win32-x64.zip`. Keep the EXE and its neighboring files together.
+You can also get the **Windows ZIP** from [GitHub Releases](https://github.com/Deltawerks/HOTASUplink-Downloads/releases/latest). Choose the asset ending in `-win32-x64.zip`. Keep the EXE and its neighboring files together.
 
 **Using 0.11.0?** Download the Windows ZIP once, extract it into a fresh folder and update your shortcut to the new EXE. Your game bindings stay in place. On 0.10.1, open the app to update automatically or use **Settings → App updates**.
 
 **Free to use for any purpose from 0.11.0.** You can use it at work, make videos and stream it. Share this page and your own layouts. The [licence](LICENSE) reserves the application source and prohibits redistributing copies, selling access and making or selling derivatives. Earlier grants, third-party rights and required library permissions remain in effect.
 
-The app includes Electron, which uses [FFmpeg](https://ffmpeg.org/) under [LGPL 2.1 or later](LICENSE-LGPL-2.1.txt). [Download the matching FFmpeg source](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.2/FFmpeg-electron-45.4.1-win32-x64-both-sources.zip) and [other covered sources](https://github.com/Deltawerks/HOTASUplink/releases/download/v0.11.2/Electron-45.4.1-Chromium-156.0.8078.100-component-sources.zip) free from our release. Electron includes Blink/WebKit library code under GNU Library GPL v2 and GNU Lesser GPL v2.1. See [third-party notices](ASSET-NOTICES.md) for details. GitHub’s automatic “Source code” links contain this downloads page and its Windows payload.
+The app includes Electron, which uses [FFmpeg](https://ffmpeg.org/) under [LGPL 2.1 or later](LICENSE-LGPL-2.1.txt). [Download the matching FFmpeg source](https://github.com/Deltawerks/HOTASUplink-Downloads/releases/download/v0.11.2/FFmpeg-electron-45.4.1-win32-x64-both-sources.zip) and [other covered sources](https://github.com/Deltawerks/HOTASUplink-Downloads/releases/download/v0.11.2/Electron-45.4.1-Chromium-156.0.8078.100-component-sources.zip) free from our release. Electron includes Blink/WebKit library code under GNU Library GPL v2 and GNU Lesser GPL v2.1. See [third-party notices](ASSET-NOTICES.md) for details. GitHub’s automatic “Source code” links contain this downloads page and its Windows payload.
 
 The third-party source archives are optional for developers. See [library replacement instructions](ASSET-NOTICES.md) for custom builds.
 
